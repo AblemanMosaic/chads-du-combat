@@ -1,0 +1,464 @@
+{
+ "schema": "chads.web-game.build.v1",
+ "license": "All rights reserved (LICENSE.txt)",
+ "local_only": true,
+ "compiler": {
+  "r003_compiler_sha256": "470b58f827e08997848657b4cc44c172d869b08c893a11882f339a0f009bfd47",
+  "js_target_sha256": "c834ae7301dd9f445ac1c5fe67fbef9dce784b912d3f447c3c2490951ea11b63"
+ },
+ "modules": {
+  "world-match-web": {
+   "hlir_sha256": "009e0896406d3c3cad2ec4c89f918b01e27fb6df972623dbe345fd3688b13344",
+   "wasm_bytes": 344840,
+   "wasm_sha256": "814318ff478d8da5622549f97646b5dcdbb6f60f83a5e87dd3f2b6b1efa07dfd",
+   "r003_equals_js_target": true,
+   "fuel": "150000000",
+   "memory_bytes": 13927672
+  },
+  "world-match-tiles": {
+   "hlir_sha256": "21231e622293c7a87910db61ddef7915d08cc1e4a348804e18d5b96b25097357",
+   "wasm_bytes": 105270,
+   "wasm_sha256": "fc583a5ec54fb015dc65cf22bc998ff7bf5df5f2c407a6384862bdaf56290330",
+   "r003_equals_js_target": true,
+   "fuel": "150000000",
+   "memory_bytes": 23319608
+  },
+  "world-view": {
+   "hlir_sha256": "caf3060d724e7842baf69ed17a51933c467ce6f4fe3e33fbdc0f7e1178673806",
+   "wasm_bytes": 127273,
+   "wasm_sha256": "5b809c39221c2c26c434de1e044e0827685b45563e543cec6c2ddfede0439e1f",
+   "r003_equals_js_target": true,
+   "fuel": "150000000",
+   "memory_bytes": 6411800
+  },
+  "chads-hud-layout": {
+   "hlir_sha256": "0a3f1b2cd7300c8ac388b60cf35c6c7b24f6bb7b9b610571cc26d83836076ee1",
+   "wasm_bytes": 13117,
+   "wasm_sha256": "364ca36bf38d4c5c0c25a2a5cc923695301a2e9083f3ce02990622e433aa941e",
+   "r003_equals_js_target": true,
+   "fuel": "2000000",
+   "memory_bytes": 37512
+  },
+  "chads-mix": {
+   "hlir_sha256": "2c3978eb7cf0d03c4024a648edb524cba9b97e1a94730221a64446f98123a86c",
+   "wasm_bytes": 1209,
+   "wasm_sha256": "71b8b04ff98ed733f35e3ba08a391efef8afb6dd6442f1311beefd3df0396e86",
+   "r003_equals_js_target": true,
+   "fuel": "2000000",
+   "memory_bytes": 33800
+  },
+  "arena-input": {
+   "hlir_sha256": "a74a233f9b458fded20ac5e5bab40aa577cbb4ee01d0991331e6de34fb433b73",
+   "wasm_bytes": 812,
+   "wasm_sha256": "d4db5c11b78c19a7842effb697144ba472013e04ccfce2b8f28f03486b6c1aff",
+   "r003_equals_js_target": true,
+   "fuel": "5000",
+   "memory_bytes": 8
+  },
+  "world-motion": {
+   "hlir_sha256": "f06b5dd1ffb8721c65a831e3c7247ba5d479693cce073e6e6e95ec628f13cabe",
+   "wasm_bytes": 103323,
+   "wasm_sha256": "924236717d4beb7e820d7f63518ac506f7a2428045f21fc2a16672807edcaca3",
+   "r003_equals_js_target": true,
+   "fuel": "150000000",
+   "memory_bytes": 8231712
+  }
+ },
+ "world_match_web_addition": "command 82 drive(slot) -> mat_drive_bot (arena_bots_drive)",
+ "checks": {
+  "determinism_node": true,
+  "determinism_browser": true,
+  "presentation_vs_native_dlls": true,
+  "audio_vs_native_dll": true,
+  "match_stats_vs_native_replay_stats": true,
+  "kill_cam_rules": true,
+  "prediction_vs_next_tick": true,
+  "wire_vs_native_dll": true,
+  "lan_host_client_parity": true
+ },
+ "title_reel": {
+  "schema": "chads.web-game.reel.v1",
+  "source": "title-reel.pak (native, sha256 checked)",
+  "source_sha256": "aae0e77552aa5b9c48dd260f247e38a9d1cbce2fd6c985d2cfd3e116e0cbefe4",
+  "source_bytes": 36279687,
+  "web_file": "site/assets/title-reel-web.pack",
+  "web_bytes": 19467252,
+  "web_sha256": "33d9a9bcc888dceb0458337775f9f54239683588b0cd5282e202c7009d8c56b8",
+  "ratio": 0.5366,
+  "frames": 792,
+  "width": 720,
+  "height": 405,
+  "fps": 24,
+  "jpeg_quality": 70,
+  "native_jpeg_bytes_mean": 45715,
+  "web_jpeg_bytes_mean": 24573
+ },
+ "total_bytes": 50021856,
+ "files": [
+  {
+   "file": "assets/arena-cast.pack",
+   "bytes": 11377856,
+   "sha256": "52f92386f1c5529ecc52d15f0b2cfe020118250a2acf7030f77f19e4dca91201"
+  },
+  {
+   "file": "assets/arena-visuals.pack",
+   "bytes": 10793668,
+   "sha256": "bb6697dda5fd1452184e28a98b58d154e7f813fada648d216a9493bc13a54bfb"
+  },
+  {
+   "file": "assets/title-reel-web.pack",
+   "bytes": 19467252,
+   "sha256": "33d9a9bcc888dceb0458337775f9f54239683588b0cd5282e202c7009d8c56b8"
+  },
+  {
+   "file": "brain/arena-bot-brain.hlir",
+   "bytes": 56018,
+   "sha256": "f5796046feaf5567b70afa429f5f438a51d2e148b37519f4f58c453060f1859f"
+  },
+  {
+   "file": "brain/index.html",
+   "bytes": 3524,
+   "sha256": "932ef37f51de172d0710251ceb32a47a9e492fc77fba2809ff8d9c53f69c5b2a"
+  },
+  {
+   "file": "brain/match.trace.gz",
+   "bytes": 528892,
+   "sha256": "5e5504e76106232d6bef376552645a2303f27be6264821ee12cf5458e07a3be8"
+  },
+  {
+   "file": "brain/page.js",
+   "bytes": 12758,
+   "sha256": "11eb75cf2305f9d75d586d3f6043e101c44cb0736fbf8ae75f1965ba991300f1"
+  },
+  {
+   "file": "brain/sh2-wasm-f64.js",
+   "bytes": 35327,
+   "sha256": "09438f360b5c9b6b046a3c017e9927e9cede7caf495949631c88c77147c1dd7f"
+  },
+  {
+   "file": "check/check.js",
+   "bytes": 1532,
+   "sha256": "1de31cb7c3c51894a2edae2c0032441493243989b5dfd18f965d07d54317fe78"
+  },
+  {
+   "file": "check/index.html",
+   "bytes": 1502,
+   "sha256": "c35df0322cec3322be1eda9a93bc4ef07557ab57cd6bc71313334a5b1ddd81c0"
+  },
+  {
+   "file": "check/sh2-wasm-f64.js",
+   "bytes": 38431,
+   "sha256": "c834ae7301dd9f445ac1c5fe67fbef9dce784b912d3f447c3c2490951ea11b63"
+  },
+  {
+   "file": "check/vectors.json",
+   "bytes": 427901,
+   "sha256": "33081a04190f38f68c4233019153ab085f68a602d8ce59d0c26950182741f7e7"
+  },
+  {
+   "file": "data/arena-worlds.pack",
+   "bytes": 230036,
+   "sha256": "6bb6c6a09e696d963b380f381b97d2dbc059ce669b63fd849aca8e38d1d8c8b2"
+  },
+  {
+   "file": "data/tiles/annex.tiles",
+   "bytes": 99992,
+   "sha256": "34d31d4380ed7001b4cd6d4e11fbd209ebad5c98b1ec99c0d3550fa71782d56b"
+  },
+  {
+   "file": "data/tiles/annex2.tiles",
+   "bytes": 99992,
+   "sha256": "a907e6c4d0e7ca13f9d2d2ff0c4008a08c7b1858f077397603421c7da354f45d"
+  },
+  {
+   "file": "data/tiles/classic.tiles",
+   "bytes": 2010664,
+   "sha256": "72abb0abde11b0909879dd3411ff42535bac54d9a2a7e57bd7272429f2353a8c"
+  },
+  {
+   "file": "data/tiles/depot.tiles",
+   "bytes": 192512,
+   "sha256": "b87f078faabb5462a709ae2a735724b8668e767abc1edf8adf5df03928fa534a"
+  },
+  {
+   "file": "data/tiles/square.tiles",
+   "bytes": 109880,
+   "sha256": "3fa423c65a7a3962c1d6a52d730623958fd0693d59871d0bc7bc9f5bdf3fac45"
+  },
+  {
+   "file": "data/tiles/tiles.json",
+   "bytes": 1363,
+   "sha256": "70b1a673580056018613abca9244783d9e106c166cd35c74c0ba36b73dd84067"
+  },
+  {
+   "file": "data/tiles/town.tiles",
+   "bytes": 381272,
+   "sha256": "eb1513044bfcdd4855d9f4be793d5088d6aa9b825cdc271148cbfbf02032f39b"
+  },
+  {
+   "file": "data/tiles/yard.tiles",
+   "bytes": 140224,
+   "sha256": "0270799c1ddc1abd4a619f245be638739dd9d3cc814095e2ecbc4622aa15ff25"
+  },
+  {
+   "file": "engine/engine.js",
+   "bytes": 10849,
+   "sha256": "2db67ea36b33f37d9d8e57dce79e84aecf1c1699f384139ce8131cae011a32b6"
+  },
+  {
+   "file": "engine/lan-host.js",
+   "bytes": 6525,
+   "sha256": "0fe982973e372b00368b78c3a370c9cdd8516f38e8dcaddcdbf49fbccb6db06a"
+  },
+  {
+   "file": "engine/mosaic.js",
+   "bytes": 3584,
+   "sha256": "1b0e2a31fafa78e8a08cabc1b5db2ad738f1a199c90df64d3d8542af6b917b11"
+  },
+  {
+   "file": "engine/wire.js",
+   "bytes": 19897,
+   "sha256": "8dafe026d32770cee36401c218179275b9aab26507baa3960596cceb90ec13fb"
+  },
+  {
+   "file": "engine/world.js",
+   "bytes": 12443,
+   "sha256": "3377cfd9fddfe54f828b8f0c15c53950b908e8bafa46c01202db579176442d76"
+  },
+  {
+   "file": "game/audio.js",
+   "bytes": 11987,
+   "sha256": "d6149d0ee590ead2b36060847862c52147f36673e644be488e298a00e4c4021c"
+  },
+  {
+   "file": "game/contacts.js",
+   "bytes": 2682,
+   "sha256": "c5d2ece9b5be42b2143f0416a6040c470bd07dbb7574eeebca99950567bab565"
+  },
+  {
+   "file": "game/controls.js",
+   "bytes": 3937,
+   "sha256": "097248fa8351b6b2464161685d864eabff0163c62942e1479915d49e10a61e04"
+  },
+  {
+   "file": "game/fx.js",
+   "bytes": 12607,
+   "sha256": "b27a8a7e1c03d9c98dd32a9d236c37e589f5372f42101b72dc378cb414a771dd"
+  },
+  {
+   "file": "game/gdi.js",
+   "bytes": 3065,
+   "sha256": "5010cc681b22ea0b88314ff90b7dccd0782b21255b85f2870807638c215b943f"
+  },
+  {
+   "file": "game/hud.js",
+   "bytes": 13922,
+   "sha256": "c72b2f4a07469952e09ec688985485f0388923c0a02c3320a121b922e48fbafc"
+  },
+  {
+   "file": "game/killcam.js",
+   "bytes": 5691,
+   "sha256": "8deb58d4d034dea4977e802c523d56faccb11c2de3c152e62168517e32733957"
+  },
+  {
+   "file": "game/lan.js",
+   "bytes": 15041,
+   "sha256": "a0acb153842a4f73cdb8f1fda8aed1d5d94c5e1d84d38bd7d80c0dfdec2f5abe"
+  },
+  {
+   "file": "game/lanui.js",
+   "bytes": 8007,
+   "sha256": "99d53c0fd6e37279b71e51609215e2b92a61b360215802ab4dbc85e561fdfebd"
+  },
+  {
+   "file": "game/main.js",
+   "bytes": 65852,
+   "sha256": "8d4cfcb64777deda3c99c5c8eb0a6ed3643f9ad42eb1d1e503e8f1ad85f36885"
+  },
+  {
+   "file": "game/menu.js",
+   "bytes": 10253,
+   "sha256": "9df5a6000237451901dfb303d9a778dfa1e77addb4a7a14792f5e1ba888c0c98"
+  },
+  {
+   "file": "game/mixer-worklet.js",
+   "bytes": 2786,
+   "sha256": "4271dd2aa760b9bf25f82876d726e1cadacb60ecf5b24ff2ea2e22972768a668"
+  },
+  {
+   "file": "game/motion.js",
+   "bytes": 5098,
+   "sha256": "af581329f98a8d528506f725505f3eeb2dbf14347b09cb24feb57ae7c4e4da59"
+  },
+  {
+   "file": "game/music.js",
+   "bytes": 5965,
+   "sha256": "7eb5591538bf56d17fbf848c192234d50f43364956aad39f091e2666c981a257"
+  },
+  {
+   "file": "game/packs.js",
+   "bytes": 6385,
+   "sha256": "509cb008ff50c79c83d0b18ffdd11666ebc079c3f949925fe48ca16a2aa6ab3a"
+  },
+  {
+   "file": "game/render.js",
+   "bytes": 16582,
+   "sha256": "00e2b008d696995981576a74b60d2a391d6dd46f7783ad4ddec93eda8f699931"
+  },
+  {
+   "file": "game/replays.js",
+   "bytes": 2001,
+   "sha256": "5259b06434bc389e07633e082f76c0cf541c3d32712026180753ce26f31db3c6"
+  },
+  {
+   "file": "game/settings.js",
+   "bytes": 3455,
+   "sha256": "704ba085b68bcd78747dbee81bfa21e16f11900075fc7541bebd3df8f78c0a43"
+  },
+  {
+   "file": "game/shaders.js",
+   "bytes": 4740,
+   "sha256": "578ca2288bcd90e4173c2eb2d3fd90b87e8e4036ffd02f647eb53af01db676f9"
+  },
+  {
+   "file": "game/smooth.js",
+   "bytes": 4688,
+   "sha256": "68f88dfc6064d7bb83452e842cfa029b17f68536e0927aef3b9a6dbf91a2e032"
+  },
+  {
+   "file": "game/stats.js",
+   "bytes": 11157,
+   "sha256": "022fa83252fddcbc5b5e78319b85b5acb537d6423dc9bf46212e318b7490fb99"
+  },
+  {
+   "file": "game/title.js",
+   "bytes": 26834,
+   "sha256": "50b69cc207d7e647a463213a7ef112ad207ee88cf19ca74fa38c632b7ee51d1f"
+  },
+  {
+   "file": "game/view.js",
+   "bytes": 1671,
+   "sha256": "f8b8e4b29b10477e203f4f7c0da29a185a8cca55f5101d96ef476c5617a32e27"
+  },
+  {
+   "file": "game/worker.js",
+   "bytes": 20798,
+   "sha256": "596d0188bf1386d1add4c169257e58c48000b55e7e5f3ef8ada1d0357458bd69"
+  },
+  {
+   "file": "index.html",
+   "bytes": 8082,
+   "sha256": "a0f9ee2169304867e127de45879104486b92e9126e898e06a2cec9bbd2cd34f0"
+  },
+  {
+   "file": "LICENSE.txt",
+   "bytes": 584,
+   "sha256": "4cdcd6be7e69e35f752502b0ec976f0d1dbeb1db0b5683372df0629022d5be57"
+  },
+  {
+   "file": "modules/arena-input.json",
+   "bytes": 484,
+   "sha256": "fd99d590c268a716ca998937dd44a057e1b22a0c163679ecced78f7594d9b72c"
+  },
+  {
+   "file": "modules/arena-input.wasm",
+   "bytes": 812,
+   "sha256": "d4db5c11b78c19a7842effb697144ba472013e04ccfce2b8f28f03486b6c1aff"
+  },
+  {
+   "file": "modules/chads-hud-layout.json",
+   "bytes": 513,
+   "sha256": "fabe53ef1e1097b02dd607590baf61c4998a143f3e03f8c6a5029ae5c8f4e3e6"
+  },
+  {
+   "file": "modules/chads-hud-layout.wasm",
+   "bytes": 13117,
+   "sha256": "364ca36bf38d4c5c0c25a2a5cc923695301a2e9083f3ce02990622e433aa941e"
+  },
+  {
+   "file": "modules/chads-mix.json",
+   "bytes": 505,
+   "sha256": "43d8676d17e775e797efb174f4740c83ddf2956708c378ec04bdd507232e37b8"
+  },
+  {
+   "file": "modules/chads-mix.wasm",
+   "bytes": 1209,
+   "sha256": "71b8b04ff98ed733f35e3ba08a391efef8afb6dd6442f1311beefd3df0396e86"
+  },
+  {
+   "file": "modules/world-match-tiles.json",
+   "bytes": 527,
+   "sha256": "87670bfb2ce9f0ad5f91dbc2948f3f9353294189c5b056fb3722f8112e443880"
+  },
+  {
+   "file": "modules/world-match-tiles.wasm",
+   "bytes": 105270,
+   "sha256": "fc583a5ec54fb015dc65cf22bc998ff7bf5df5f2c407a6384862bdaf56290330"
+  },
+  {
+   "file": "modules/world-match-web.json",
+   "bytes": 525,
+   "sha256": "512948899f7643153250c898d2fefa24a5f2ebea77b2c632799916ea99a09d4a"
+  },
+  {
+   "file": "modules/world-match-web.wasm",
+   "bytes": 344840,
+   "sha256": "814318ff478d8da5622549f97646b5dcdbb6f60f83a5e87dd3f2b6b1efa07dfd"
+  },
+  {
+   "file": "modules/world-motion.json",
+   "bytes": 525,
+   "sha256": "27d8241d3e23cf599130d710fcd1fba64332696682654732214b6f49727e4386"
+  },
+  {
+   "file": "modules/world-motion.wasm",
+   "bytes": 103323,
+   "sha256": "924236717d4beb7e820d7f63518ac506f7a2428045f21fc2a16672807edcaca3"
+  },
+  {
+   "file": "modules/world-view.json",
+   "bytes": 518,
+   "sha256": "e21a77f39209b3865e787be6403ea211008570b76439a10e40fc1c782da35538"
+  },
+  {
+   "file": "modules/world-view.wasm",
+   "bytes": 127273,
+   "sha256": "5b809c39221c2c26c434de1e044e0827685b45563e543cec6c2ddfede0439e1f"
+  },
+  {
+   "file": "music/chads-gameplay-loop.mp3",
+   "bytes": 1281088,
+   "sha256": "0fea397212f955c83549f61a91ad8268e011d95994f7772a657593e64474df83"
+  },
+  {
+   "file": "music/the-good-fight-w-intro.mp3",
+   "bytes": 1288985,
+   "sha256": "cfa0e623e03b010380baefaf6301ee8f766ff85aeb466298135653e07cf00a70"
+  },
+  {
+   "file": "proof/index.html",
+   "bytes": 2124,
+   "sha256": "166163ff79e65caa54d5c3201ccbba58a5073d948cf73cf6557a0f26b5a0555c"
+  },
+  {
+   "file": "proof/native-hashes.json",
+   "bytes": 404906,
+   "sha256": "c9d142ba98cc59f9a17157e7fe0d9e8942e89278e0feb2109c309fdc34acb147"
+  },
+  {
+   "file": "proof/proof-core.js",
+   "bytes": 1803,
+   "sha256": "2874093b17b9d968c30dc2d1ef08bc806bf4cb73df2eec6899f19d8a75592364"
+  },
+  {
+   "file": "proof/proof-page.js",
+   "bytes": 3328,
+   "sha256": "185cdd5ca0ee9b618e9ffc13f1cbbe2241de1a4d7098e019592fdaaaab4ce5f5"
+  },
+  {
+   "file": "proof/proof-worker.js",
+   "bytes": 2417,
+   "sha256": "41e8ca3fe425186898432882c12f8eb6b7f7382412f63faae152eef9a1bb81fa"
+  }
+ ]
+}

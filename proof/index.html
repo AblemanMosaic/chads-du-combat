@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Determinism proof · browser engine against the native Mosaic module</title>
+<style>
+  body { margin: 0; padding: 16px 22px; background: #0a1116; color: #e8e4d6; font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }
+  a { color: #8fc7e8; } h1 { color: #ffb455; font-weight: 600; font-size: 22px; margin: 0 0 6px; }
+  table { border-collapse: collapse; margin: 12px 0; font: 13px ui-monospace, Consolas, monospace; }
+  td, th { border: 1px solid #2a3a44; padding: 4px 9px; text-align: left; }
+  .ok { color: #7fd48a; } .bad { color: #ff6b5e; font-weight: 600; }
+  button { background: #ffb455; color: #0a1116; border: 0; padding: 7px 18px; border-radius: 3px; font: 600 14px system-ui; }
+  pre { background: #111c23; padding: 10px; overflow: auto; max-height: 300px; font-size: 12px; }
+  p { max-width: 900px; color: #b8c4cb; }
+</style>
+</head>
+<body>
+<p><a href="../">&larr; the game</a></p>
+<h1>Determinism proof</h1>
+<p>The same seeded Bot Battle (red against blue, 19 server bots plus the watched player's seat driven
+by a bot, seed 20261221, normal bots) runs here on the browser engine &mdash; the game's own
+<code>engine.js</code> and <code>world-match-web.wasm</code> &mdash; for 1,800 ticks (60 s) on every map, with
+the same commands as the native run. Every tick's whole-state hash (FNV-1a 64 of the match runtime and
+combat state, command 78) and bots hash (command 81) is compared with the native Mosaic module's
+(<code>native-hashes.json</code>, made by <code>proof/native_proof.py</code> through the game's native bridge).
+The sight tiles are first built here from the world record and checked against the native build.</p>
+<button id="run">Run the proof (all 7 maps, about a minute)</button>
+<table id="table"><tr><th>map</th><th>tiles built in browser</th><th>tiles sha256 = native</th><th>ticks</th><th>state hash differences</th><th>bots hash differences</th><th>command stream = native</th><th>ms / tick</th></tr></table>
+<div id="verdict"></div>
+<pre id="json"></pre>
+<script type="module" src="proof-page.js"></script>
+</body>
+</html>

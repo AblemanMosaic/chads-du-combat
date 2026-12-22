@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chads bot brain in WebAssembly</title>
+<style>
+  :root { color-scheme: dark; --ink: #e8edf0; --dim: #93a1ab; --line: #26313a; --good: #74d39a; --bad: #ff7b72; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0f12; color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 40px; }
+  h1 { font-size: 22px; margin: 0 0 4px; font-weight: 650; }
+  .lede { color: var(--dim); margin: 0 0 20px; max-width: 760px; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  canvas { width: 100%; aspect-ratio: 1 / 1; background: #0f1418; border: 1px solid var(--line); border-radius: 8px; display: block; }
+  aside { border: 1px solid var(--line); border-radius: 8px; padding: 16px; align-self: start; }
+  dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; }
+  dt { color: var(--dim); }
+  dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .good { color: var(--good); }
+  .bad { color: var(--bad); }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+  button { background: #18212a; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  button.on { border-color: #4b6b85; background: #1d2d3b; }
+  #status { color: var(--dim); margin: 0 0 12px; }
+  #verdict { margin-top: 14px; font-weight: 600; }
+  footer { color: var(--dim); font-size: 13px; margin-top: 22px; max-width: 760px; }
+  code { font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Chads of Combat: the bot brain, in your browser</h1>
+  <p class="lede">The bot brain is a Mosaic program. This page compiles its source to WebAssembly here, with the Mosaic SH2 f64 WASM target, then replays a Bot Battle recorded from the native Windows build. Every bot step must give exactly what the native brain gave: the same result, fuel and output, bit for bit.</p>
+  <p id="status">Starting…</p>
+  <div class="grid">
+    <canvas id="map" width="900" height="900"></canvas>
+    <aside>
+      <dl>
+        <dt>Match</dt><dd id="match">–</dd>
+        <dt>Compiled</dt><dd id="compile">–</dd>
+        <dt>WASM sha256</dt><dd id="sha">–</dd>
+        <dt>Steps checked</dt><dd id="steps">–</dd>
+        <dt>Frame</dt><dd id="frame">–</dd>
+        <dt>Differences</dt><dd id="bad">–</dd>
+        <dt>WASM per step</dt><dd id="cost">–</dd>
+        <dt>Peak fuel</dt><dd id="fuel">–</dd>
+      </dl>
+      <div class="bar">
+        <button id="play">Pause</button>
+        <button data-speed="1" class="on">1×</button>
+        <button data-speed="4">4×</button>
+        <button data-speed="0">As fast as it goes</button>
+        <button id="restart">Restart</button>
+      </div>
+      <div id="verdict"></div>
+    </aside>
+  </div>
+  <footer>Seen from above: dots are bots (red and blue teams, grey when down), lines show where each bot's WASM brain aims, and turn yellow when it fires. Positions come from the recorded match; the aim and trigger come from the WASM brain on this page. Stage W1 of the Mosaic f64 WASM backend; the world, physics and sound still run only in the native build.</footer>
+</main>
+<script src="sh2-wasm-f64.js"></script>
+<script src="page.js"></script>
+</body>
+</html>

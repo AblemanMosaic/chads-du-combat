@@ -1,0 +1,16 @@
+{
+ "inputCap": 200704,
+ "outputCap": 131072,
+ "outputBase": 200704,
+ "arenaBase": 331776,
+ "fuel": "150000000",
+ "memoryBytes": 13927672,
+ "functions": 349,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.w4.local-candidate",
+ "js_sha256": "814318ff478d8da5622549f97646b5dcdbb6f60f83a5e87dd3f2b6b1efa07dfd",
+ "js_bytes": 344840,
+ "name": "world-match-web",
+ "wasm_sha256": "814318ff478d8da5622549f97646b5dcdbb6f60f83a5e87dd3f2b6b1efa07dfd",
+ "hlir_sha256": "009e0896406d3c3cad2ec4c89f918b01e27fb6df972623dbe345fd3688b13344"
+}

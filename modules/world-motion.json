@@ -1,0 +1,16 @@
+{
+ "inputCap": 1048576,
+ "outputCap": 1048576,
+ "outputBase": 1048576,
+ "arenaBase": 2097152,
+ "fuel": "150000000",
+ "memoryBytes": 8231712,
+ "functions": 124,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.w4.local-candidate",
+ "js_sha256": "924236717d4beb7e820d7f63518ac506f7a2428045f21fc2a16672807edcaca3",
+ "js_bytes": 103323,
+ "name": "world-motion",
+ "wasm_sha256": "924236717d4beb7e820d7f63518ac506f7a2428045f21fc2a16672807edcaca3",
+ "hlir_sha256": "f06b5dd1ffb8721c65a831e3c7247ba5d479693cce073e6e6e95ec628f13cabe"
+}

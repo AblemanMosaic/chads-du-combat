@@ -1,0 +1,46 @@
+{
+ "schema": "chads.web-game.tiles.v1",
+ "tiles_wasm_sha256": "fc583a5ec54fb015dc65cf22bc998ff7bf5df5f2c407a6384862bdaf56290330",
+ "depot": {
+  "bytes": 192512,
+  "sha256": "b87f078faabb5462a709ae2a735724b8668e767abc1edf8adf5df03928fa534a",
+  "node_build_seconds": 0.98,
+  "stream": "44e65856321b10a6"
+ },
+ "classic": {
+  "bytes": 2010664,
+  "sha256": "72abb0abde11b0909879dd3411ff42535bac54d9a2a7e57bd7272429f2353a8c",
+  "node_build_seconds": 7.9,
+  "stream": "58c276167b6efedc"
+ },
+ "annex": {
+  "bytes": 99992,
+  "sha256": "34d31d4380ed7001b4cd6d4e11fbd209ebad5c98b1ec99c0d3550fa71782d56b",
+  "node_build_seconds": 0.53,
+  "stream": "41081dbb6edbe6ce"
+ },
+ "yard": {
+  "bytes": 140224,
+  "sha256": "0270799c1ddc1abd4a619f245be638739dd9d3cc814095e2ecbc4622aa15ff25",
+  "node_build_seconds": 0.66,
+  "stream": "5c8b7f692d320b21"
+ },
+ "town": {
+  "bytes": 381272,
+  "sha256": "eb1513044bfcdd4855d9f4be793d5088d6aa9b825cdc271148cbfbf02032f39b",
+  "node_build_seconds": 1.79,
+  "stream": "9795ed0e2c3414b5"
+ },
+ "annex2": {
+  "bytes": 99992,
+  "sha256": "a907e6c4d0e7ca13f9d2d2ff0c4008a08c7b1858f077397603421c7da354f45d",
+  "node_build_seconds": 0.56,
+  "stream": "dd608f531197d190"
+ },
+ "square": {
+  "bytes": 109880,
+  "sha256": "3fa423c65a7a3962c1d6a52d730623958fd0693d59871d0bc7bc9f5bdf3fac45",
+  "node_build_seconds": 0.58,
+  "stream": "5a8f301b81bd8fc7"
+ }
+}

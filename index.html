@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chads du Combat: Part Deux · Mosaic in the browser</title>
+<style>
+  html, body { margin: 0; background: #0a1116; color: #e8e4d6; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  header { display: flex; gap: 18px; align-items: baseline; padding: 8px 14px; border-bottom: 1px solid #1c2a33; }
+  header b { color: #ffb455; letter-spacing: .04em; }
+  header a { color: #8fc7e8; text-decoration: none; }
+  header a:hover { text-decoration: underline; }
+  #stage { position: relative; width: 100%; display: flex; justify-content: center; background: #0a1116; }
+  #stage:fullscreen { align-items: center; }
+  canvas { display: block; }
+  #view { background: #0a1116; cursor: crosshair; }
+  #title { position: absolute; top: 0; left: 50%; transform: translateX(-50%); cursor: default; }
+  #stage:fullscreen #title { top: 50%; transform: translate(-50%, -50%); }
+  #title[hidden] { display: none; }
+  #info, #status { padding: 3px 14px; }
+  #status { color: #ffb455; }
+  #info { color: #9fb0ba; font: 12px/1.4 ui-monospace, Consolas, monospace; }
+  .keys { padding: 2px 14px 10px; color: #6f8290; font-size: 12px; }
+  /* The layer over the canvases: the music button and the LAN code screens (1200 x 675 units, --u px each). */
+  #ui { position: absolute; top: 0; left: 50%; transform: translateX(-50%); pointer-events: none; --u: 1px; }
+  #stage:fullscreen #ui { top: 50%; transform: translate(-50%, -50%); }
+  #ui > * { pointer-events: auto; }
+  #ui [hidden] { display: none !important; }
+  /* The music button: two eighth notes, the first lower, the second higher. */
+  #music { position: absolute; right: calc(var(--u) * 28); top: calc(var(--u) * 26); width: calc(var(--u) * 60); height: calc(var(--u) * 60);
+           min-width: 40px; min-height: 40px; padding: 0; display: grid; place-items: center; cursor: pointer;
+           background: rgba(10, 17, 22, .78); border: 2px solid #d89a49; border-radius: 4px; color: #fff1d6;
+           transition: background-color .12s, color .12s, border-color .12s; }
+  #music svg { width: 62%; height: 62%; display: block; fill: currentColor; }
+  #music .waves { display: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  #music:hover { background: rgba(255, 180, 85, .22); border-color: #ffb455; color: #ffb455; }
+  #music:focus { outline: none; }
+  #music:focus-visible { outline: 3px solid #5bd9de; outline-offset: 3px; }
+  #music[aria-pressed="true"] { background: #ffb455; border-color: #ffb455; color: #101820; }
+  #music[aria-pressed="true"]:hover { background: #ffc979; border-color: #ffc979; }
+  #music[aria-pressed="true"] .waves { display: inline; }
+  /* The LAN code screens: the native title modal (veil 0x05090D at 110/255; panel 0x0A141C at 224/255,
+     260..940 x 70..635, a 2 px 0xD89A49 border; heading 34 px, subtitle and rows 24 px). */
+  #ui .veil { position: absolute; inset: 0; background: rgba(5, 9, 13, .43); }
+  #ui .modal { position: absolute; left: calc(var(--u) * 260); top: calc(var(--u) * 70); width: calc(var(--u) * 680); height: calc(var(--u) * 565);
+               box-sizing: border-box; padding: calc(var(--u) * 24) calc(var(--u) * 40); background: rgba(10, 20, 28, .88);
+               border: 2px solid #d89a49; color: #fff1d6; font: 600 calc(var(--u) * 20) / 1.25 "Segoe UI", system-ui, sans-serif;
+               display: flex; flex-direction: column; gap: calc(var(--u) * 8); overflow: hidden; }
+  #ui .modal h2 { margin: 0; font: 700 calc(var(--u) * 34) / 1.4 "Segoe UI", system-ui, sans-serif; color: #fff1d6; }
+  #ui .modal .sub { color: #ffb455; font-size: calc(var(--u) * 24); margin-top: calc(var(--u) * -6); }
+  #ui .modal .label { color: #ffb455; font-size: calc(var(--u) * 20); }
+  #ui .modal .code { box-sizing: border-box; width: 100%; resize: none; background: rgba(5, 10, 16, .78); color: #fff1d6;
+                     border: 1px solid #3a444c; padding: calc(var(--u) * 6) calc(var(--u) * 10);
+                     font: calc(var(--u) * 15) / 1.35 ui-monospace, Consolas, monospace; word-break: break-all; }
+  #ui .modal .code:focus { outline: 2px solid #5bd9de; outline-offset: 1px; }
+  #ui .modal .code::placeholder { color: #aab4b8; }
+  #ui .modal .pair { display: flex; gap: calc(var(--u) * 10); align-items: stretch; }
+  #ui .modal .pair .code { flex: 1; }
+  #ui .modal button { font: 600 calc(var(--u) * 22) / 1 "Segoe UI", system-ui, sans-serif; cursor: pointer; border-radius: 0;
+                      padding: calc(var(--u) * 10) calc(var(--u) * 18); border: 2px solid transparent; }
+  #ui .modal button.primary { background: #ffb455; color: #101820; border-color: #ffb455; }
+  #ui .modal button.plain { background: transparent; color: #fff1d6; border-color: transparent; }
+  #ui .modal button.row-button { background: transparent; color: #fff1d6; border-color: #d89a49; min-width: calc(var(--u) * 130); }
+  #ui .modal button:hover { background: #ffc979; color: #101820; border-color: #ffc979; }
+  #ui .modal button:focus-visible { outline: 3px solid #5bd9de; outline-offset: 2px; }
+  #ui .modal button:disabled { opacity: .55; cursor: default; }
+  #ui .modal .buttons { display: flex; gap: calc(var(--u) * 24); margin: calc(var(--u) * 6) 0; }
+  #ui .modal .buttons button { flex: 0 0 calc(var(--u) * 260); }
+  #ui .modal .hint { margin: 0; color: #ffb455; font-size: calc(var(--u) * 20); min-height: 2.5em; }
+  #ui .modal .keys { margin: auto 0 0; padding: 0; color: #ced6d3; font-size: calc(var(--u) * 18); }
+  #ui .modal .players { color: #ced6d3; font-size: calc(var(--u) * 18); min-height: 1.3em; }
+  #ui .modal .answer { display: flex; flex-direction: column; gap: calc(var(--u) * 6); }
+</style>
+</head>
+<body>
+<header><b>CHADS DU COMBAT: PART DEUX</b><span>the native title, the arena, its bots and its camera in Mosaic, on WebAssembly</span>
+  <a href="brain/">Bot brain page</a><a href="check/">Compiler check page</a><a href="proof/">Determinism proof</a><a href="LICENSE.txt">Notice</a></header>
+<div id="stage">
+  <canvas id="view" width="1200" height="675"></canvas>
+  <canvas id="title" width="1200" height="675"></canvas>
+  <div id="ui">
+    <button id="music" type="button" aria-label="Play music" aria-pressed="false" title="Play music">
+      <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <!-- first eighth note, lower: head, stem, flag -->
+        <ellipse cx="7.6" cy="24.6" rx="3.9" ry="2.9" transform="rotate(-22 7.6 24.6)"/>
+        <rect x="10.4" y="9.2" width="1.9" height="15.2"/>
+        <path d="M12.3 9.2c.4 2.6 2.4 3.6 3.6 5.2 1 1.4 1.1 3.1.4 4.8-.2.4.3.6.5.2 1.2-2.2 1-4.4-.3-6.1-1.3-1.7-3.3-2.6-4.2-4.1z"/>
+        <!-- second eighth note, higher -->
+        <ellipse cx="19.6" cy="18.6" rx="3.9" ry="2.9" transform="rotate(-22 19.6 18.6)"/>
+        <rect x="22.4" y="3.2" width="1.9" height="15.2"/>
+        <path d="M24.3 3.2c.4 2.6 2.4 3.6 3.6 5.2 1 1.4 1.1 3.1.4 4.8-.2.4.3.6.5.2 1.2-2.2 1-4.4-.3-6.1-1.3-1.7-3.3-2.6-4.2-4.1z"/>
+        <path class="waves" d="M28.6 20.5c1.4 1.6 1.4 4.2 0 5.8"/>
+      </svg>
+    </button>
+  </div>
+</div>
+<div id="status">Loading...</div>
+<div id="info"></div>
+<div class="keys">Title: ↑ ↓ or W S choose · Enter or Space select · ← → change a value · Esc back · right-click a sensitivity to type it · the music button (top right, or Tab to it) starts the music.
+  In a match: mouse aim (M or ` mouse modes) · W A S D move · Space jump, hold for the jetpack · Shift sprint · 1-5 weapons · R reload · E use / talk · right mouse aim or scope · wheel zoom · C camera · Tab match stats · F11 fullscreen · Esc menu.
+  Bot Battle: ← → change bot · Space take control. Replay: ← → player · Space pause · ↑ ↓ speed · , . 10 s · PgUp PgDn 1 min · R restart · H highlights · drag the timeline.</div>
+<script type="module" src="game/main.js"></script>
+</body>
+</html>

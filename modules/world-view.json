@@ -1,0 +1,16 @@
+{
+ "inputCap": 262144,
+ "outputCap": 16384,
+ "outputBase": 262144,
+ "arenaBase": 278528,
+ "fuel": "150000000",
+ "memoryBytes": 6411800,
+ "functions": 141,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.w4.local-candidate",
+ "js_sha256": "5b809c39221c2c26c434de1e044e0827685b45563e543cec6c2ddfede0439e1f",
+ "js_bytes": 127273,
+ "name": "world-view",
+ "wasm_sha256": "5b809c39221c2c26c434de1e044e0827685b45563e543cec6c2ddfede0439e1f",
+ "hlir_sha256": "caf3060d724e7842baf69ed17a51933c467ce6f4fe3e33fbdc0f7e1178673806"
+}

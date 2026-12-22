@@ -1,0 +1,274 @@
+// LAN play between browsers: the native game's TCP link (arena-net-native.cpp) as a WebRTC data
+// channel, ordered and reliable as TCP is, so every snapshot can be coded against the last one the
+// player received, exactly as native does.
+//
+// A static page has no server, so the two pages meet by codes: the host makes an invite code (its
+// WebRTC offer, made small), the joining player pastes it and gets an answer code back, which the
+// host pastes. No STUN, TURN or signalling server is used: only the machines' own (host)
+// addresses, which works on one network. Play across the internet is not supported.
+//
+// Same-device test: a host tab and a joining tab of this browser on this machine swap the codes
+// by themselves over a BroadcastChannel; if WebRTC still cannot connect there, the two tabs carry
+// the same messages over the BroadcastChannel instead (same bytes, same order).
+//
+// Messages: host -> player, native frames (0xC7, kind, 16-bit length, payload) as binary
+// messages; player -> host, the native control lines (text).
+const CODE_PREFIX = { offer: "CDCI1", answer: "CDCA1" };
+const SAME_DEVICE = "chads-du-combat.lan";
+const b64 = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+
+// --- the codes: an SDP reduced to what a data channel on a LAN needs --------------------------
+export function encodeDescription(kind, sdp) {
+  const line = (k) => { const m = sdp.match(new RegExp(`^a=${k}:(.*)$`, "m")); return m ? m[1].trim() : null; };
+  const ufrag = line("ice-ufrag"), pwd = line("ice-pwd"), fp = line("fingerprint");
+  if (!ufrag || !pwd || !fp || !/^sha-256 /i.test(fp)) throw new Error("this browser's offer has no ICE credentials or SHA-256 fingerprint");
+  const bytes = [kind === "offer" ? 1 : 2];
+  const text = (s) => { if (s.length > 255) throw new Error("ICE field too long"); bytes.push(s.length, ...[...s].map((c) => c.charCodeAt(0))); };
+  text(ufrag); text(pwd);
+  const hexes = fp.split(" ")[1].split(":");
+  if (hexes.length !== 32) throw new Error("fingerprint length");
+  for (const h of hexes) bytes.push(parseInt(h, 16));
+  const cands = [];
+  for (const m of sdp.matchAll(/^a=candidate:(\S+) (\d) (\S+) (\d+) (\S+) (\d+) typ (\S+)/gm)) {
+    const [, , component, proto, priority, address, port, type] = m;
+    if (component !== "1" || proto.toLowerCase() !== "udp" || type !== "host") continue;
+    let kindByte, addr;
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(address)) { kindByte = 0; addr = address.split(".").map(Number); }
+    else if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.local$/i.test(address)) {
+      kindByte = 1; addr = address.slice(0, 36).replace(/-/g, "").match(/../g).map((h) => parseInt(h, 16));
+    } else continue;                         // IPv6 and others: a LAN link does not need them
+    cands.push([kindByte, ...addr, Number(port) & 255, Number(port) >> 8, ...[0, 8, 16, 24].map((s) => (Number(priority) >>> s) & 255)]);
+  }
+  if (!cands.length) throw new Error("no local network address was offered (is the browser offline?)");
+  bytes.push(Math.min(cands.length, 8));
+  for (const c of cands.slice(0, 8)) bytes.push(...c);
+  return CODE_PREFIX[kind] + "-" + b64(Uint8Array.from(bytes));
+}
+export function decodeDescription(code) {
+  const text = String(code || "").replace(/\s+/g, "");
+  const kind = text.startsWith(CODE_PREFIX.offer + "-") ? "offer" : text.startsWith(CODE_PREFIX.answer + "-") ? "answer" : null;
+  if (!kind) throw new Error("that is not an invite or answer code from this game");
+  const b = unb64(text.slice(CODE_PREFIX[kind].length + 1));
+  let at = 0;
+  if (b[at++] !== (kind === "offer" ? 1 : 2)) throw new Error("the code is damaged");
+  const text8 = () => { const n = b[at++]; const s = String.fromCharCode(...b.subarray(at, at + n)); at += n; return s; };
+  const ufrag = text8(), pwd = text8();
+  const fp = [...b.subarray(at, at + 32)].map((x) => x.toString(16).toUpperCase().padStart(2, "0")).join(":"); at += 32;
+  const n = b[at++];
+  const lines = [];
+  for (let i = 0; i < n; ++i) {
+    const k = b[at++];
+    let address;
+    if (k === 0) { address = [...b.subarray(at, at + 4)].join("."); at += 4; }
+    else if (k === 1) {
+      const h = [...b.subarray(at, at + 16)].map((x) => x.toString(16).padStart(2, "0")).join("");
+      address = `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}.local`; at += 16;
+    } else throw new Error("the code is damaged");
+    const port = b[at] | (b[at + 1] << 8); at += 2;
+    const priority = (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)) >>> 0; at += 4;
+    lines.push(`a=candidate:${i + 1} 1 udp ${priority} ${address} ${port} typ host generation 0`);
+  }
+  if (at !== b.length || !n) throw new Error("the code is damaged");
+  const sdp = ["v=0", `o=- ${Date.now()} 2 IN IP4 127.0.0.1`, "s=-", "t=0 0", "a=group:BUNDLE 0", "a=msid-semantic: WMS",
+    "m=application 9 UDP/DTLS/SCTP webrtc-datachannel", "c=IN IP4 0.0.0.0", ...lines,
+    `a=ice-ufrag:${ufrag}`, `a=ice-pwd:${pwd}`, "a=ice-options:trickle", `a=fingerprint:sha-256 ${fp}`,
+    `a=setup:${kind === "offer" ? "actpass" : "active"}`, "a=mid:0", "a=sctp-port:5000", "a=max-message-size:262144", ""].join("\r\n");
+  return { type: kind, sdp };
+}
+
+function gathered(pc, ms = 2500) {
+  return new Promise((resolve) => {
+    if (pc.iceGatheringState === "complete") return resolve();
+    const t = setTimeout(resolve, ms);
+    pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); resolve(); } });
+  });
+}
+
+// --- a link: the one connection to one player (or to the host) -------------------------------
+export class Link {
+  constructor(kind) {
+    this.kind = kind;                   // "webrtc" | "same-device"
+    this.onmessage = null; this.onclose = null; this.onopen = null;
+    this.open = false; this.closed = false; this.sent = 0; this.received = 0;
+  }
+  get buffered() { return this.channel ? this.channel.bufferedAmount : 0; }
+  attachChannel(channel, pc) {
+    this.channel = channel; this.pc = pc; channel.binaryType = "arraybuffer";
+    channel.onopen = () => { this.open = true; this.onopen && this.onopen(); };
+    channel.onmessage = (e) => { this.received += e.data.byteLength || e.data.length || 0; this.onmessage && this.onmessage(e.data); };
+    channel.onclose = () => this.end();
+    if (pc) pc.addEventListener("connectionstatechange", () => { if (pc !== this.ignorePc && (pc.connectionState === "failed" || pc.connectionState === "closed")) this.end(); });
+    if (channel.readyState === "open") { this.open = true; queueMicrotask(() => this.onopen && this.onopen()); }
+  }
+  dropWebRtc() {                      // before the same-device fallback takes over
+    const ch = this.channel, pc = this.pc;
+    this.channel = null; this.pc = null;
+    if (ch) { ch.onopen = ch.onmessage = ch.onclose = null; try { ch.close(); } catch { /* gone */ } }
+    if (pc) { this.ignorePc = pc; try { pc.close(); } catch { /* gone */ } }
+  }
+  attachBroadcast(name, side) {       // the same-device fallback
+    this.dropWebRtc();
+    this.kind = "same-device";
+    this.bc = new BroadcastChannel(name); this.side = side;
+    this.bc.onmessage = (e) => {
+      const m = e.data;
+      if (!m || m.from === side) return;
+      if (m.bye) return this.end();
+      this.received += m.data.byteLength || m.data.length || 0;
+      this.onmessage && this.onmessage(m.data);
+    };
+    this.open = true;
+    queueMicrotask(() => this.onopen && this.onopen());
+  }
+  send(data) {
+    if (this.closed) return false;
+    try {
+      if (this.bc) this.bc.postMessage({ from: this.side, data });
+      else if (this.channel && this.channel.readyState === "open") this.channel.send(data);
+      else return false;
+      this.sent += data.byteLength || data.length || 0;
+      return true;
+    } catch { this.end(); return false; }
+  }
+  end() {
+    if (this.closed) return;
+    this.closed = true; this.open = false;
+    try { if (this.bc) { this.bc.postMessage({ from: this.side, bye: true }); this.bc.close(); } } catch { /* gone */ }
+    try { this.channel && this.channel.close(); } catch { /* gone */ }
+    try { this.pc && this.pc.close(); } catch { /* gone */ }
+    this.onclose && this.onclose();
+  }
+}
+
+// --- a Windows host: the r207 bridge (ws://<host>:<game port + 1>) -------------------------------
+// The Windows game's host also listens for WebSocket on its game port + 1 and carries the TCP
+// link's own messages, one per WebSocket message: frames (0xC7, kind, len16, payload) to the
+// browser, control lines to the host. The same Link interface as WebRTC, so the client code is
+// unchanged.
+export const WINDOWS_BRIDGE_PORT = 55006;
+export function windowsAddress(text) {    // "192.168.1.5", "192.168.1.5:55006", "ws://..." or null
+  const t = String(text || "").trim();
+  if (/^wss?:\/\/[^\s]+$/i.test(t)) return t;
+  const m = /^((?:\d{1,3}\.){3}\d{1,3}|localhost|\[[0-9a-f:]+\])(?::(\d{1,5}))?$/i.exec(t);
+  if (!m) return null;
+  if (/^\d/.test(m[1]) && m[1].split(".").some((n) => Number(n) > 255)) return null;
+  const port = m[2] ? Number(m[2]) : WINDOWS_BRIDGE_PORT;
+  if (port < 1 || port > 65535) return null;
+  return `ws://${m[1]}:${port}`;
+}
+export class WindowsLink extends Link {
+  constructor(url) {
+    super("windows");
+    this.url = url;
+    let ws;
+    try { ws = new WebSocket(url, "cgpn-ffa-13"); }
+    catch (e) { throw new Error(location.protocol === "https:" ? "This page is on https, which cannot reach a Windows host (ws://). Open the game from http on your network." : `Cannot reach ${url}.`); }
+    this.ws = ws; ws.binaryType = "arraybuffer";
+    ws.onopen = () => { this.open = true; this.onopen && this.onopen(); };
+    ws.onmessage = (e) => { this.received += e.data.byteLength || e.data.length || 0; this.onmessage && this.onmessage(e.data); };
+    ws.onerror = () => { this.failed = true; };
+    ws.onclose = () => this.end();
+  }
+  get buffered() { return this.ws ? this.ws.bufferedAmount : 0; }
+  send(data) {
+    if (this.closed || !this.ws || this.ws.readyState !== 1) return false;
+    try { this.ws.send(data); this.sent += data.byteLength || data.length || 0; return true; }
+    catch { this.end(); return false; }
+  }
+  end() {
+    if (this.closed) return;
+    this.closed = true; this.open = false;
+    try { this.ws && this.ws.close(1000); } catch { /* gone */ }
+    this.onclose && this.onclose();
+  }
+}
+
+// --- the host's side: one invite per joining player -----------------------------------------
+let inviteCounter = 0;
+export class Invite {
+  constructor() { this.id = `${Date.now().toString(36)}-${(++inviteCounter).toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`; this.link = new Link("webrtc"); this.state = "making"; }
+  async make() {
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    const channel = pc.createDataChannel("cgpn-ffa-13", { ordered: true });
+    this.link.attachChannel(channel, pc);
+    await pc.setLocalDescription(await pc.createOffer());
+    await gathered(pc);
+    this.code = encodeDescription("offer", pc.localDescription.sdp);
+    this.state = "waiting";
+    return this.code;
+  }
+  async accept(answerCode) {
+    const d = decodeDescription(answerCode);
+    if (d.type !== "answer") throw new Error("that is an invite code; paste the player's answer code");
+    await this.link.pc.setRemoteDescription(d);
+    this.state = "connecting";
+  }
+  // Same device: post the invite until a tab of this browser answers it.
+  offerSameDevice(onAnswer) {
+    const bc = new BroadcastChannel(SAME_DEVICE);
+    this.bc = bc;
+    const announce = () => bc.postMessage({ t: "invite", id: this.id, code: this.code });
+    announce();
+    this.announcer = setInterval(announce, 800);
+    bc.onmessage = async (e) => {
+      const m = e.data;
+      if (!m || m.id !== this.id) return;
+      if (m.t === "answer" && this.state === "waiting") {
+        clearInterval(this.announcer);
+        try { await this.accept(m.code); onAnswer && onAnswer(); } catch (err) { onAnswer && onAnswer(err); }
+      } else if (m.t === "fallback" && !this.link.open) {
+        // WebRTC did not connect between these tabs: the same messages over the channel.
+        this.link.attachBroadcast(`${SAME_DEVICE}.${this.id}`, "host");
+        bc.postMessage({ t: "fallback-ok", id: this.id });
+      }
+    };
+  }
+  cancel() { clearInterval(this.announcer); if (this.bc) this.bc.close(); if (!this.link.open) this.link.end(); }
+  closeSignal() { clearInterval(this.announcer); if (this.bc) { this.bc.close(); this.bc = null; } }
+}
+
+// --- the joining side -------------------------------------------------------------------------
+export class Joiner {
+  constructor() { this.link = new Link("webrtc"); this.state = "idle"; }
+  async answer(inviteCode) {
+    const d = decodeDescription(inviteCode);
+    if (d.type !== "offer") throw new Error("that is an answer code; paste the host's invite code");
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    pc.ondatachannel = (e) => this.link.attachChannel(e.channel, pc);
+    this.link.pc = pc;
+    pc.addEventListener("connectionstatechange", () => { if (pc !== this.link.ignorePc && pc.connectionState === "failed") this.link.end(); });
+    await pc.setRemoteDescription(d);
+    await pc.setLocalDescription(await pc.createAnswer());
+    await gathered(pc);
+    this.code = encodeDescription("answer", pc.localDescription.sdp);
+    this.state = "answered";
+    return this.code;
+  }
+  // Same device: take the first invite a host tab of this browser posts, answer it, and fall back
+  // to the channel if WebRTC does not open in 6 s.
+  sameDevice(onStatus) {
+    const bc = new BroadcastChannel(SAME_DEVICE);
+    this.bc = bc;
+    let taken = null;
+    bc.onmessage = async (e) => {
+      const m = e.data;
+      if (!m) return;
+      if (m.t === "invite" && !taken) {
+        taken = m.id;
+        try {
+          const code = await this.answer(m.code);
+          bc.postMessage({ t: "answer", id: m.id, code });
+          onStatus && onStatus("answered");
+          setTimeout(() => {
+            if (!this.link.open && !this.link.closed) { bc.postMessage({ t: "fallback", id: m.id }); onStatus && onStatus("fallback-asked"); }
+          }, 6000);
+        } catch (err) { onStatus && onStatus("error", err); }
+      } else if (m.t === "fallback-ok" && m.id === taken && !this.link.open) {
+        this.link.attachBroadcast(`${SAME_DEVICE}.${taken}`, "player");
+        bc.close();
+      }
+    };
+  }
+  cancel() { if (this.bc) this.bc.close(); this.link.end(); }
+}

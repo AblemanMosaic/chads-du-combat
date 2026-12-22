@@ -1,0 +1,16 @@
+{
+ "inputCap": 200704,
+ "outputCap": 131072,
+ "outputBase": 200704,
+ "arenaBase": 331776,
+ "fuel": "150000000",
+ "memoryBytes": 23319608,
+ "functions": 126,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.w4.local-candidate",
+ "js_sha256": "fc583a5ec54fb015dc65cf22bc998ff7bf5df5f2c407a6384862bdaf56290330",
+ "js_bytes": 105270,
+ "name": "world-match-tiles",
+ "wasm_sha256": "fc583a5ec54fb015dc65cf22bc998ff7bf5df5f2c407a6384862bdaf56290330",
+ "hlir_sha256": "21231e622293c7a87910db61ddef7915d08cc1e4a348804e18d5b96b25097357"
+}

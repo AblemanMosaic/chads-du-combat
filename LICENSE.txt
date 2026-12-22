@@ -1,0 +1,11 @@
+Arena (browser build) - notice
+
+Copyright (c) 2026 the game's authors. All rights reserved.
+
+This site - its code, its WebAssembly modules, the Mosaic sources shipped with the brain page,
+the models, textures, map data and every other file in it - is not licensed for copying,
+modification, redistribution or reuse of any kind. Viewing and playing it locally, as provided,
+is all that is permitted. No warranty of any kind is given.
+
+The Mosaic modules were compiled by the r003 Mosaic compiler (f64, WebAssembly target); their
+.wasm files are listed with their sha256 in BUILD.json.

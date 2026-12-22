@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mosaic WASM: does this device compute what x64 computes?</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font: 15px/1.5 system-ui, sans-serif; background: #0d1117; color: #e6edf3; margin: 0; padding: 24px; max-width: 900px; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  p { color: #9da7b3; margin: 6px 0 16px; }
+  #verdict { font-size: 18px; padding: 12px 16px; border-radius: 8px; background: #161b22; margin: 12px 0; }
+  .pass { color: #3fb950; } .fail { color: #f85149; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  td, th { text-align: left; padding: 4px 8px; border-bottom: 1px solid #21262d; }
+  th { color: #9da7b3; font-weight: 500; }
+  code { color: #9da7b3; }
+</style>
+</head>
+<body>
+<h1>Does this device compute what x64 computes?</h1>
+<p>This page compiles Mosaic test programs to WebAssembly here, with the Mosaic SH2 f64 WASM target,
+runs them on inputs that include NaNs, infinities, zeros and subnormals, and compares a hash of every
+output byte, NaN bits included, with what the native Windows x64 build of each program gave.</p>
+<div id="verdict">Running…</div>
+<p id="device"></p>
+<table><thead><tr><th>Program</th><th>Group</th><th>Cases (bytes in)</th><th>Result</th></tr></thead><tbody id="rows"></tbody></table>
+<script src="sh2-wasm-f64.js"></script>
+<script src="check.js"></script>
+</body>
+</html>
