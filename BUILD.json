@@ -93,7 +93,7 @@
   "native_jpeg_bytes_mean": 45715,
   "web_jpeg_bytes_mean": 24573
  },
- "total_bytes": 50021856,
+ "total_bytes": 50022330,
  "files": [
   {
    "file": "assets/arena-cast.pack",
@@ -352,8 +352,8 @@
   },
   {
    "file": "LICENSE.txt",
-   "bytes": 584,
-   "sha256": "4cdcd6be7e69e35f752502b0ec976f0d1dbeb1db0b5683372df0629022d5be57"
+   "bytes": 1058,
+   "sha256": "6f477ff8c9b93b97ffa31c97783f06beb499a7d6a1979225c0c816ca2d975b4d"
   },
   {
    "file": "modules/arena-input.json",

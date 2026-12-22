@@ -17,5 +17,14 @@ a compiler check and a determinism proof against the Windows build.
   network. Browsers block it from this https site.
 - **Expedition and campaign** are in the Windows game only.
 
-All rights reserved: see `LICENSE.txt`. Nothing here is licensed for copying, modification,
-redistribution or reuse.
+## Music
+
+- **Title music:** "The Good Fight" - Music by Christovix Games
+  ([OpenGameArt](https://opengameart.org/content/the-good-fight)), licensed under
+  [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/), used unmodified.
+- **Match music:** third-party music used under its own terms.
+
+## License
+
+All rights reserved, except for the music above: see `LICENSE.txt`. Nothing else here is licensed
+for copying, modification, redistribution or reuse.
