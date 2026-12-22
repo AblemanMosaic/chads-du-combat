@@ -1,9 +1,9 @@
 Arena (browser build) - notice
 
-Copyright (c) 2026 the game's authors. All rights reserved, except for the music listed below.
+Copyright (c) 2026 the game's authors. All rights reserved, except for the title music listed below.
 
 This site - its code, its WebAssembly modules, the Mosaic sources shipped with the brain page,
-the models, textures, map data and every other file in it apart from the music below - is not
+the models, textures, map data and every other file in it apart from the title music below - is not
 licensed for copying, modification, redistribution or reuse of any kind. Viewing and playing it
 locally, as provided, is all that is permitted. No warranty of any kind is given.
 
@@ -16,7 +16,7 @@ Title music (music/the-good-fight-w-intro.mp3):
   Used unmodified (the author's "w intro" version).
 
 Match music (music/chads-gameplay-loop.mp3):
-  Third-party music used under its own terms; not covered by the reservation above.
+  Original music by the game's authors; all rights reserved, as above.
 
 The Mosaic modules were compiled by the r003 Mosaic compiler (f64, WebAssembly target); their
 .wasm files are listed with their sha256 in BUILD.json.
