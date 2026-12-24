@@ -10,9 +10,13 @@ with its sha256). Pages linked from the game's header show the bot brain compili
 a compiler check and a determinism proof against the Windows build.
 
 - **Controls:** shown under the game. Esc opens the menu; Tab shows match stats.
-- **LAN play:** Multiplayer → Host Game shows an invite code; a player on the same network pastes
-  it on Join Game and sends back an answer code. Two tabs of one browser find each other without
-  codes. Play over the internet is not supported.
+- **Multiplayer:** Multiplayer → Host Game makes an invite for each player. Press Copy link and
+  send it by any chat or mail; the player opens it, then sends their answer link back, and the host
+  opens that in the hosting browser. This works over the internet or on one network, with no
+  account and no game server: browsers link directly, using Cloudflare's public STUN server only to
+  learn each player's public address (see `LICENSE.txt`, Network). Strict networks (some mobile
+  carriers, offices, campuses) may not connect. Two tabs of one browser find each other by
+  themselves.
 - **Windows hosts:** joining a Windows host needs the game opened over plain http on your own
   network. Browsers block it from this https site.
 - **Expedition and campaign** are in the Windows game only.

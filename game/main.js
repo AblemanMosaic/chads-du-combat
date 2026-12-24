@@ -25,7 +25,7 @@ import { Title, Reel } from "./title.js";
 import * as video from "./settings.js";
 import * as contacts from "./contacts.js";
 import { Music } from "./music.js";
-import { Invite, Joiner, WindowsLink, windowsAddress } from "./lan.js";
+import { Invite, Joiner, WindowsLink, windowsAddress, forwardAnswer, codeFromText } from "./lan.js";
 import { LanScreens } from "./lanui.js";
 import { canonical, delta, undelta, frame as wireFrame, frames as wireFrames, snapshotOf, controlPacket, pack,
          FRAME_SNAPSHOT, FRAME_NOTICE, MAX_MESSAGE } from "../engine/wire.js";
@@ -813,7 +813,7 @@ function openInvite() {
       S.lan.invite = invite;
       hostAttach(invite);
       const code = await invite.make();
-      invite.offerSameDevice((err) => { if (err) lanScreens.status(String(err.message || err)); else lanScreens.status("Answer received from a tab of this browser: connecting\u2026"); });
+      invite.offerSameDevice((err, how) => { if (lanScreens.mode !== "host") return; if (err) lanScreens.status(String(err.message || err)); else lanScreens.status(how === "link" ? "Answer link received: connecting\u2026" : "Answer received from a tab of this browser: connecting\u2026"); });
       return code;
     },
     accept: async (code) => { if (!S.lan.invite) throw new Error("Make a new invite first."); await S.lan.invite.accept(code); },
@@ -824,7 +824,7 @@ function openInvite() {
 
 // --- a joining player (native Client: arena_client_open / tick / read) ------------------------
 let joiner = null;
-function openJoin() {
+function openJoin(prefill = "") {
   if (lanScreens.open) return;
   lanScreens.join({
     connect: async (code, status) => {
@@ -853,8 +853,26 @@ function openJoin() {
       return joiner.answer(code);
     },
     cancel: () => { if (joiner && !S.client) { joiner.cancel(); joiner = null; } },
+  }, prefill);
+}
+// r209: this page was opened by a link. #join=<invite> opens Join Game with the invite and connects;
+// #answer=<answer> hands the answer to the tab of this browser that hosts. The # part is never sent
+// to the web server, and it is taken out of the address bar once read.
+function openedByLink() {
+  const m = /^#(join|answer)=([A-Za-z0-9_-]+)$/.exec(location.hash);
+  if (!m) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  if (m[1] === "join") { booted.then(() => openJoin(m[2])); return; }
+  booted.then(async () => {
+    lanScreens.notice("ANSWER LINK", "Handing the answer to your hosting tab\u2026");
+    const taken = await forwardAnswer(m[2]);
+    if (lanScreens.mode === "notice") lanScreens.status(taken
+      ? "Your hosting tab took the answer and is connecting the player. You can close this tab."
+      : "No tab of this browser is waiting with an invite. Open this link in the browser that hosts the match, with its invite still showing, or paste the answer code on the host's Invite players screen.");
   });
 }
+openedByLink();
+window.addEventListener("hashchange", openedByLink);
 function clientAttach(link, status) {
   const c = { link, base: null, seq: 0, rx: new Uint8Array(0), firstAt: 0, lastAt: 0, frames: [], header: null, travelPress: 0,
               lastSent: 0, log: [], started: false, bytes: 0, ended: false, heartbeat: 0 };
@@ -909,7 +927,7 @@ async function startClient(c, wire) {
   resetMatch({ map: w.getUint32(0, true), mode: w.getUint32(52, true), joined: 1, kind: "joined" }, "client");
   S.lan = null;
   lanScreens.onclose = null; lanScreens.close();
-  enterPlay("Joined a LAN game. Click the view to aim (M or ` mouse modes). WASD move · Space jump / jetpack · 1-5 weapons · Tab stats · Esc menu");
+  enterPlay("Joined the game. Click the view to aim (M or ` mouse modes). WASD move · Space jump / jetpack · 1-5 weapons · Tab stats · Esc menu");
   onSnapshot({ wire, tick: 0, local: w.getUint32(4, true), bots: w.getUint32(10224, true), started: true });
   S.autosave = setInterval(() => persist(false), 5000);
 }

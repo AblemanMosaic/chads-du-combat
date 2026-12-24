@@ -384,11 +384,11 @@ export class Title {
       if (only) this.tag([rowX + 18, y + 1, rowX + rowWidth - 18, y + this.rowHeight() - 2], i === this.selected);
     }
     const hint = this.notice ? this.notice : this.arenaMenu
-      ? "Multiplayer and Bot Battle are LAN only \u00b7 join browsers by invite code, Windows hosts by address"
+      ? "Multiplayer and Bot Battle: invite friends by link, over the internet or your network"
       : this.battleMenu ? "Dead, you watch a bot: \u2190 \u2192 change bot, SPACE takes it. LAN players join with Multiplayer \u00b7 Join Game."
       : this.replayMenu ? (this.replays.length ? "\u2190 \u2192 player \u00b7 SPACE pause \u00b7 \u2191 \u2193 speed \u00b7 , . skip 10 s \u00b7 PgUp PgDn a minute \u00b7 R restart"
                                               : "No recordings yet: every Multiplayer match and Bot Battle is recorded.")
-      : this.networkMenu ? "LAN only \u00b7 Join with a browser host's invite code or a Windows host's address"
+      : this.networkMenu ? "Join with a browser host's invite link or code, or a Windows host's address"
       : this.settingsMenu ? "Changes save automatically"
       : this.videoMenu ? "Changes apply at once (the browser's fullscreen)"
       : this.controlsMenu ? "X and Y apply in campaign and multiplayer \u00b7 ` cycles mouse mode \u00b7 right-click types a value"

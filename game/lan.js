@@ -4,8 +4,11 @@
 //
 // A static page has no server, so the two pages meet by codes: the host makes an invite code (its
 // WebRTC offer, made small), the joining player pastes it and gets an answer code back, which the
-// host pastes. No STUN, TURN or signalling server is used: only the machines' own (host)
-// addresses, which works on one network. Play across the internet is not supported.
+// host pastes. No signalling server and no relay (TURN) is used. A public STUN server (Cloudflare,
+// ICE below) tells each browser its public address, so the codes also work across the internet for
+// most home connections; strict networks (some mobile carriers, offices) cannot connect directly.
+// r209: the codes also travel as links (inviteLink / answerLink): the code sits after the # of the
+// page's own address, which browsers never send to the web server.
 //
 // Same-device test: a host tab and a joining tab of this browser on this machine swap the codes
 // by themselves over a BroadcastChannel; if WebRTC still cannot connect there, the two tabs carry
@@ -15,6 +18,32 @@
 // messages; player -> host, the native control lines (text).
 const CODE_PREFIX = { offer: "CDCI1", answer: "CDCA1" };
 const SAME_DEVICE = "chads-du-combat.lan";
+export const STUN_SERVER = "stun:stun.cloudflare.com:3478";
+const ICE = { iceServers: [{ urls: STUN_SERVER }] };
+
+// --- links: the same codes, after the # of this page's address ----------------------------------
+const pageAddress = () => location.origin + location.pathname;
+export const inviteLink = (code) => `${pageAddress()}#join=${code}`;
+export const answerLink = (code) => `${pageAddress()}#answer=${code}`;
+// What was pasted or opened: a bare code, or a link that carries one.
+export function codeFromText(text) {
+  const t = String(text || "").replace(/\s+/g, "");
+  const m = /#(?:join|answer)=([A-Za-z0-9_-]+)/.exec(t);
+  return m ? m[1] : t;
+}
+// An answer link opens in a new tab, not in the tab that hosts: hand the code to the hosting tab of
+// this browser. Resolves true when a host took it.
+export function forwardAnswer(code, ms = 2500) {
+  return new Promise((resolve) => {
+    const bc = new BroadcastChannel(SAME_DEVICE);
+    const done = (ok) => { clearTimeout(timer); clearInterval(again); bc.close(); resolve(ok); };
+    const timer = setTimeout(() => done(false), ms);
+    bc.onmessage = (e) => { if (e.data && e.data.t === "answer-link-ok" && e.data.code === code) done(true); };
+    const post = () => bc.postMessage({ t: "answer-link", code });
+    const again = setInterval(post, 400);
+    post();
+  });
+}
 const b64 = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
 
@@ -32,21 +61,24 @@ export function encodeDescription(kind, sdp) {
   const cands = [];
   for (const m of sdp.matchAll(/^a=candidate:(\S+) (\d) (\S+) (\d+) (\S+) (\d+) typ (\S+)/gm)) {
     const [, , component, proto, priority, address, port, type] = m;
-    if (component !== "1" || proto.toLowerCase() !== "udp" || type !== "host") continue;
+    if (component !== "1" || proto.toLowerCase() !== "udp" || (type !== "host" && type !== "srflx")) continue;
     let kindByte, addr;
-    if (/^\d+\.\d+\.\d+\.\d+$/.test(address)) { kindByte = 0; addr = address.split(".").map(Number); }
+    // kind 0: this machine's IPv4; kind 2 (r209): its public IPv4 as the STUN server saw it.
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(address)) { kindByte = type === "srflx" ? 2 : 0; addr = address.split(".").map(Number); }
+    else if (type !== "host") continue;
     else if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.local$/i.test(address)) {
       kindByte = 1; addr = address.slice(0, 36).replace(/-/g, "").match(/../g).map((h) => parseInt(h, 16));
     } else continue;                         // IPv6 and others: a LAN link does not need them
     cands.push([kindByte, ...addr, Number(port) & 255, Number(port) >> 8, ...[0, 8, 16, 24].map((s) => (Number(priority) >>> s) & 255)]);
   }
   if (!cands.length) throw new Error("no local network address was offered (is the browser offline?)");
+  cands.sort((a, b) => (b[0] === 2) - (a[0] === 2));   // the public address is never the one cut off
   bytes.push(Math.min(cands.length, 8));
   for (const c of cands.slice(0, 8)) bytes.push(...c);
   return CODE_PREFIX[kind] + "-" + b64(Uint8Array.from(bytes));
 }
 export function decodeDescription(code) {
-  const text = String(code || "").replace(/\s+/g, "");
+  const text = codeFromText(code);
   const kind = text.startsWith(CODE_PREFIX.offer + "-") ? "offer" : text.startsWith(CODE_PREFIX.answer + "-") ? "answer" : null;
   if (!kind) throw new Error("that is not an invite or answer code from this game");
   const b = unb64(text.slice(CODE_PREFIX[kind].length + 1));
@@ -60,14 +92,15 @@ export function decodeDescription(code) {
   for (let i = 0; i < n; ++i) {
     const k = b[at++];
     let address;
-    if (k === 0) { address = [...b.subarray(at, at + 4)].join("."); at += 4; }
+    if (k === 0 || k === 2) { address = [...b.subarray(at, at + 4)].join("."); at += 4; }
     else if (k === 1) {
       const h = [...b.subarray(at, at + 16)].map((x) => x.toString(16).padStart(2, "0")).join("");
       address = `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}.local`; at += 16;
     } else throw new Error("the code is damaged");
     const port = b[at] | (b[at + 1] << 8); at += 2;
     const priority = (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)) >>> 0; at += 4;
-    lines.push(`a=candidate:${i + 1} 1 udp ${priority} ${address} ${port} typ host generation 0`);
+    lines.push(k === 2 ? `a=candidate:${i + 1} 1 udp ${priority} ${address} ${port} typ srflx raddr 0.0.0.0 rport 0 generation 0`
+                       : `a=candidate:${i + 1} 1 udp ${priority} ${address} ${port} typ host generation 0`);
   }
   if (at !== b.length || !n) throw new Error("the code is damaged");
   const sdp = ["v=0", `o=- ${Date.now()} 2 IN IP4 127.0.0.1`, "s=-", "t=0 0", "a=group:BUNDLE 0", "a=msid-semantic: WMS",
@@ -189,7 +222,7 @@ let inviteCounter = 0;
 export class Invite {
   constructor() { this.id = `${Date.now().toString(36)}-${(++inviteCounter).toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`; this.link = new Link("webrtc"); this.state = "making"; }
   async make() {
-    const pc = new RTCPeerConnection({ iceServers: [] });
+    const pc = new RTCPeerConnection(ICE);
     const channel = pc.createDataChannel("cgpn-ffa-13", { ordered: true });
     this.link.attachChannel(channel, pc);
     await pc.setLocalDescription(await pc.createOffer());
@@ -213,6 +246,13 @@ export class Invite {
     this.announcer = setInterval(announce, 800);
     bc.onmessage = async (e) => {
       const m = e.data;
+      if (m && m.t === "answer-link" && this.state === "waiting") {
+        // r209: an answer link opened in another tab of this browser hands its code over.
+        clearInterval(this.announcer);
+        bc.postMessage({ t: "answer-link-ok", code: m.code });
+        try { await this.accept(m.code); onAnswer && onAnswer(null, "link"); } catch (err) { onAnswer && onAnswer(err); }
+        return;
+      }
       if (!m || m.id !== this.id) return;
       if (m.t === "answer" && this.state === "waiting") {
         clearInterval(this.announcer);
@@ -234,7 +274,7 @@ export class Joiner {
   async answer(inviteCode) {
     const d = decodeDescription(inviteCode);
     if (d.type !== "offer") throw new Error("that is an answer code; paste the host's invite code");
-    const pc = new RTCPeerConnection({ iceServers: [] });
+    const pc = new RTCPeerConnection(ICE);
     pc.ondatachannel = (e) => this.link.attachChannel(e.channel, pc);
     this.link.pc = pc;
     pc.addEventListener("connectionstatechange", () => { if (pc !== this.link.ignorePc && pc.connectionState === "failed") this.link.end(); });

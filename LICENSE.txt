@@ -18,5 +18,13 @@ Title music (music/the-good-fight-w-intro.mp3):
 Match music (music/chads-gameplay-loop.mp3):
   Original music by the game's authors; all rights reserved, as above.
 
+Network
+-------
+Multiplayer links browsers directly to each other. To find each player's public address the game
+asks a public STUN server run by Cloudflare (stun.cloudflare.com), which therefore sees the
+player's IP address; players in a match also see each other's IP addresses. Invite and answer
+links carry those addresses after the # of the link, which is not sent to this site's server.
+No game data passes through any server.
+
 The Mosaic modules were compiled by the r003 Mosaic compiler (f64, WebAssembly target); their
 .wasm files are listed with their sha256 in BUILD.json.

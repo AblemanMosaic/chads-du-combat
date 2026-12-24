@@ -6,6 +6,7 @@
 //     of this browser (same-device test).
 //   HOST GAME (the LAN host's "Invite players"): the invite code for the next player, the box for
 //     their answer code, the players in the match.
+import { inviteLink, answerLink, codeFromText } from "./lan.js";
 const $ = (id) => document.getElementById(id);
 
 function el(tag, attrs = {}, ...children) {
@@ -46,16 +47,38 @@ export class LanScreens {
     return b;
   }
 
+  // r209: copies the code as a link the other player only has to open.
+  linkButton(area, toLink, label) {
+    const b = el("button", { class: "row-button", type: "button", onclick: async () => {
+      const code = codeFromText(area.value);
+      if (!/^CDC[IA]1-/.test(code)) return;
+      const link = toLink(code);
+      try { await navigator.clipboard.writeText(link); } catch { const t = area.value; area.value = link; area.select(); document.execCommand && document.execCommand("copy"); area.value = t; }
+      b.textContent = "Copied"; setTimeout(() => { b.textContent = label; }, 1500);
+    } }, label);
+    return b;
+  }
+  // A plain message with one button (the tab an answer link opened).
+  notice(heading, text, onclose) {
+    this.show("notice");
+    const ok = el("button", { class: "primary", type: "button" }, "OK");
+    const body = el("p", { class: "hint", id: "lanHint" }, text);
+    ok.addEventListener("click", () => { this.close(); onclose && onclose(); });
+    this.panel.replaceChildren(el("h2", { id: "lanHeading" }, heading), body, el("div", { class: "buttons" }, ok));
+    this.status = (t) => { body.textContent = t; };
+    ok.focus();
+  }
+
   // --- JOIN GAME -------------------------------------------------------------------------------
   // actions: connect(code) -> Promise<answerCode> (code "" = same device), cancel()
-  join(actions) {
+  join(actions, prefill = "") {
     this.show("join");
-    const hint = el("p", { class: "hint", id: "lanHint" }, "Join a host on the same network: paste the invite code a browser host gives you, or type a Windows host's browser address (shown on its Multiplayer screen, e.g. 192.168.1.5). Leave the box empty to join a host in another tab of this browser.");
+    const hint = el("p", { class: "hint", id: "lanHint" }, "Paste the invite link or code a browser host sends you, or type a Windows host's browser address (shown on its Multiplayer screen, e.g. 192.168.1.5). Leave the box empty to join a host in another tab of this browser.");
     const code = el("textarea", { id: "joinCode", class: "code", rows: "2", spellcheck: "false", autocomplete: "off", "aria-label": "The host's invite code or Windows address", placeholder: "CDCI1-\u2026  or  192.168.1.5" });
     const answer = el("textarea", { id: "joinAnswer", class: "code", rows: "3", readonly: "", "aria-label": "Your answer code for the host" });
     const answerRow = el("div", { class: "answer", hidden: "" },
-      el("div", { class: "label" }, "Your answer code \u00b7 give it to the host"),
-      el("div", { class: "pair" }, answer, this.copyButton(answer)));
+      el("div", { class: "label" }, "Your answer \u00b7 send it back to the host"),
+      el("div", { class: "pair" }, answer, this.linkButton(answer, answerLink, "Copy link"), this.copyButton(answer)));
     const connect = el("button", { class: "primary", type: "button" }, "Connect");
     const back = el("button", { class: "plain", type: "button" }, "Back");
     let busy = false;
@@ -65,7 +88,7 @@ export class LanScreens {
       hint.textContent = code.value.trim() ? (/^(wss?:|[\d\[]|localhost)/i.test(code.value.trim()) ? "Connecting\u2026" : "Making your answer code\u2026") : "Looking for a host in another tab of this browser\u2026";
       try {
         const reply = await actions.connect(code.value.trim(), (status) => { hint.textContent = status; });
-        if (reply) { answer.value = reply; answerRow.hidden = false; hint.textContent = "Waiting for the host to paste your answer code\u2026"; answer.focus(); answer.select(); }
+        if (reply) { answer.value = reply; answerRow.hidden = false; hint.textContent = "Send your answer back to the host: Copy link gives a link the host only has to open; Copy gives the code to paste. Waiting for the host\u2026"; answer.focus(); answer.select(); }
       } catch (e) {
         hint.textContent = String(e && e.message || e); busy = false; connect.disabled = false; code.readOnly = false;
       }
@@ -73,7 +96,7 @@ export class LanScreens {
     back.addEventListener("click", () => { actions.cancel(); this.close(); });
     this.panel.replaceChildren(
       el("h2", { id: "lanHeading" }, "JOIN GAME"),
-      el("div", { class: "label" }, "Host's invite code, or a Windows host's address"),
+      el("div", { class: "label" }, "Host's invite link or code, or a Windows host's address"),
       code,
       el("div", { class: "buttons" }, connect, back),
       answerRow, hint,
@@ -82,6 +105,7 @@ export class LanScreens {
     this.panel.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); back.click(); } });
     this.status = (text) => { hint.textContent = text; };
     code.focus();
+    if (prefill) { code.value = prefill; connect.click(); }
   }
 
   // --- HOST GAME (invite players) ------------------------------------------------------------
@@ -98,7 +122,7 @@ export class LanScreens {
     const makeInvite = async () => {
       invite.value = "Making an invite code\u2026"; answer.value = "";
       hint.textContent = "";
-      try { invite.value = await actions.newInvite(); hint.textContent = "Give the invite code to one player; paste their answer code below. A tab of this browser on its Join Game screen takes the code by itself."; }
+      try { invite.value = await actions.newInvite(); hint.textContent = "Send the invite to one player: Copy link gives a link they only have to open. Open the answer link they send back in this browser, or paste their answer code below. A tab of this browser on its Join Game screen takes the invite by itself."; }
       catch (e) { invite.value = ""; hint.textContent = String(e && e.message || e); }
     };
     add.addEventListener("click", async () => {
@@ -110,10 +134,10 @@ export class LanScreens {
     back.addEventListener("click", () => { actions.done(); this.close(); });
     this.panel.replaceChildren(
       el("h2", { id: "lanHeading" }, "HOST GAME"),
-      el("div", { class: "sub" }, "Players on this network join with Join Game"),
-      el("div", { class: "label" }, "1  Invite code for the next player"),
-      el("div", { class: "pair" }, invite, this.copyButton(invite)),
-      el("div", { class: "label" }, "2  The player's answer code"),
+      el("div", { class: "sub" }, "One invite per player \u00b7 over the internet or your network"),
+      el("div", { class: "label" }, "1  Invite for the next player"),
+      el("div", { class: "pair" }, invite, this.linkButton(invite, inviteLink, "Copy link"), this.copyButton(invite)),
+      el("div", { class: "label" }, "2  The player's answer (link or code)"),
       el("div", { class: "pair" }, answer, add),
       list,
       el("div", { class: "buttons" }, back, fresh),
