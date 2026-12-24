@@ -118,6 +118,38 @@ function gathered(pc, ms = 2500) {
   });
 }
 
+// --- r210: the connection test ------------------------------------------------------------------
+// The same lookup an invite makes, with no other player: gather this browser's addresses and see
+// whether the STUN server answered with a public one.
+//   "internet": the STUN server answered (address: the public IPv4 it saw)
+//   "local":    only this machine's own addresses: same-network play only
+//   "offline":  no address at all
+export function candidateSummary(sdp) {
+  let host = false, address = null;
+  for (const m of String(sdp || "").matchAll(/^a=candidate:(\S+) (\d) (\S+) (\d+) (\S+) (\d+) typ (\S+)/gm)) {
+    if (m[2] !== "1" || m[3].toLowerCase() !== "udp") continue;
+    if (m[7] === "host") host = true;
+    else if (m[7] === "srflx" && !address && /^\d+\.\d+\.\d+\.\d+$/.test(m[5])) address = m[5];
+  }
+  return address ? { state: "internet", address } : host ? { state: "local", address: null } : { state: "offline", address: null };
+}
+export function connectionText(r) {
+  return r.state === "internet" ? `Ready for internet play \u00b7 your public address is ${r.address}`
+    : r.state === "local" ? "Same-network play only: the address server (Cloudflare STUN) did not answer"
+    : "No network address found: offline, or this browser blocks WebRTC";
+}
+export async function testConnection(ms = 4000) {
+  let pc;
+  try {
+    pc = new RTCPeerConnection(ICE);
+    pc.createDataChannel("test");
+    await pc.setLocalDescription(await pc.createOffer());
+    await gathered(pc, ms);
+    return candidateSummary(pc.localDescription.sdp);
+  } catch { return { state: "offline", address: null }; }
+  finally { try { pc && pc.close(); } catch { /* gone */ } }
+}
+
 // --- a link: the one connection to one player (or to the host) -------------------------------
 export class Link {
   constructor(kind) {

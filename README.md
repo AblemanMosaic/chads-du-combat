@@ -15,8 +15,8 @@ a compiler check and a determinism proof against the Windows build.
   opens that in the hosting browser. This works over the internet or on one network, with no
   account and no game server: browsers link directly, using Cloudflare's public STUN server only to
   learn each player's public address (see `LICENSE.txt`, Network). Strict networks (some mobile
-  carriers, offices, campuses) may not connect. Two tabs of one browser find each other by
-  themselves.
+  carriers, offices, campuses) may not connect. Multiplayer → Test connection shows whether your
+  side is ready for internet play. Two tabs of one browser find each other by themselves.
 - **Windows hosts:** joining a Windows host needs the game opened over plain http on your own
   network. Browsers block it from this https site.
 - **Expedition and campaign** are in the Windows game only.

@@ -93,7 +93,7 @@
   "native_jpeg_bytes_mean": 45715,
   "web_jpeg_bytes_mean": 24573
  },
- "total_bytes": 50028089,
+ "total_bytes": 50031226,
  "files": [
   {
    "file": "assets/arena-cast.pack",
@@ -262,18 +262,18 @@
   },
   {
    "file": "game/lan.js",
-   "bytes": 17501,
-   "sha256": "eaf2f377f5ba1565818cb0a1f4fba575f9163c0d9da3d37a259b69b28757d98c"
+   "bytes": 19217,
+   "sha256": "a9e24eac39a09e35c1141ca882c1c60c3dc2bc96fad0eaf8f3fffe54c11d6542"
   },
   {
    "file": "game/lanui.js",
-   "bytes": 9612,
-   "sha256": "72aa6d072ebfa881e7965e742e06e35fe913e999427cdbfe328e05eb48778e58"
+   "bytes": 9903,
+   "sha256": "1fc0d510824e65b80c5e74555394e697be11d0e1677a4f53ff1da6d698019473"
   },
   {
    "file": "game/main.js",
-   "bytes": 67136,
-   "sha256": "96a2fc801d2034bd5fe1df3edd60d43a54301d8709dd91a6c7c5e482519b41b7"
+   "bytes": 67300,
+   "sha256": "e33198b84d9f787d0dd121d03ddc2012881e37f445d61c7b539f2fc4932dfcc5"
   },
   {
    "file": "game/menu.js",
@@ -332,8 +332,8 @@
   },
   {
    "file": "game/title.js",
-   "bytes": 26811,
-   "sha256": "f8da60d4760a1ca89da8a01df925941a994c840aa00e0d336b24aecb1e50a656"
+   "bytes": 27777,
+   "sha256": "cbaf1a58a9634827afd8aa010281ca87aab0ce74b9a43fa66f708085c24b9914"
   },
   {
    "file": "game/view.js",

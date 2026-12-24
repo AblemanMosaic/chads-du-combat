@@ -25,7 +25,7 @@ import { Title, Reel } from "./title.js";
 import * as video from "./settings.js";
 import * as contacts from "./contacts.js";
 import { Music } from "./music.js";
-import { Invite, Joiner, WindowsLink, windowsAddress, forwardAnswer, codeFromText } from "./lan.js";
+import { Invite, Joiner, WindowsLink, windowsAddress, forwardAnswer, codeFromText, testConnection, connectionText } from "./lan.js";
 import { LanScreens } from "./lanui.js";
 import { canonical, delta, undelta, frame as wireFrame, frames as wireFrames, snapshotOf, controlPacket, pack,
          FRAME_SNAPSHOT, FRAME_NOTICE, MAX_MESSAGE } from "../engine/wire.js";
@@ -78,6 +78,7 @@ title = new Title(titleCanvas, reel, {
     S.musicBeforeQuit = music.playing; music.play(null);          // native: music.stop() as the title closes
   },
   join: () => openJoin(),
+  testConnection: async () => connectionText(await testConnection()),
 });
 S.title = title;
 reel.load("assets/title-reel-web.pack").catch((e) => { statusLine.textContent = "The title reel could not load: " + e.message; });
@@ -818,6 +819,7 @@ function openInvite() {
     },
     accept: async (code) => { if (!S.lan.invite) throw new Error("Make a new invite first."); await S.lan.invite.accept(code); },
     players: () => (S.lan ? [...S.lan.peers.values()].map((p) => ({ name: p.name, state: p.state })) : []),
+    test: async () => connectionText(await testConnection()),
     done: () => {},
   });
 }

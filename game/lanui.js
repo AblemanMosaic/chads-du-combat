@@ -119,10 +119,13 @@ export class LanScreens {
     const list = el("div", { class: "players", id: "lanPlayers", "aria-live": "polite" });
     const fresh = el("button", { class: "plain", type: "button" }, "New invite");
     const back = el("button", { class: "primary", type: "button" }, "Back to the match");
+    // r210: the connection test's result, so a host sees "same-network only" before sending a link.
+    const net = el("div", { class: "players", id: "lanNet", "aria-live": "polite" }, actions.test ? "Testing your connection\u2026" : "");
+    if (actions.test) actions.test().then((text) => { net.textContent = text; }, () => { net.textContent = "The connection test could not run."; });
     const makeInvite = async () => {
       invite.value = "Making an invite code\u2026"; answer.value = "";
       hint.textContent = "";
-      try { invite.value = await actions.newInvite(); hint.textContent = "Send the invite to one player: Copy link gives a link they only have to open. Open the answer link they send back in this browser, or paste their answer code below. A tab of this browser on its Join Game screen takes the invite by itself."; }
+      try { invite.value = await actions.newInvite(); hint.textContent = "Copy link gives one player a link to open. Open the answer link they send back in this browser, or paste their answer code above."; }
       catch (e) { invite.value = ""; hint.textContent = String(e && e.message || e); }
     };
     add.addEventListener("click", async () => {
@@ -140,6 +143,7 @@ export class LanScreens {
       el("div", { class: "label" }, "2  The player's answer (link or code)"),
       el("div", { class: "pair" }, answer, add),
       list,
+      net,
       el("div", { class: "buttons" }, back, fresh),
       hint);
     answer.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); add.click(); } });

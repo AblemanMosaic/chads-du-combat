@@ -105,13 +105,16 @@ export class Title {
   }
   menuCount() {
     return this.arenaMenu ? ARENA.count : this.battleMenu ? BATTLE.count : this.replayMenu ? this.replays.length + 1
-      : this.networkMenu ? (this.hostMap === 1 ? 6 : 5) : this.settingsMenu ? 4 : this.videoMenu ? 3
+      : this.networkMenu ? (this.hostMap === 1 ? 7 : 6) : this.settingsMenu ? 4 : this.videoMenu ? 3
       : this.controlsMenu ? 8 : this.audioMenu ? 4 : ROWS.length;
   }
   modalActive() { return this.arenaMenu || this.battleMenu || this.replayMenu || this.networkMenu || this.settingsMenu || this.videoMenu || this.controlsMenu || this.audioMenu; }
-  rowY() { return this.controlsMenu ? 195 : 207; }
-  rowPitch() { return this.controlsMenu ? 42 : 54; }
-  rowHeight() { return this.controlsMenu ? 38 : 46; }
+  // r210: Multiplayer with its Enemies row has seven rows here (Test connection is the browser's
+  // own), so it takes the Controls panel's tighter rows and stays clear of the hint.
+  tightRows() { return this.controlsMenu || (this.networkMenu && this.hostMap === 1); }
+  rowY() { return this.tightRows() ? 195 : 207; }
+  rowPitch() { return this.tightRows() ? 42 : 54; }
+  rowHeight() { return this.tightRows() ? 38 : 46; }
   editable(row) { return this.controlsMenu && (row === 0 || row === 1 || row === 6); }
   sensitivityLabel(row, name, value) {
     if (this.editSensitivity === row) return `${name}  ${this.editDigits}${Math.floor(performance.now() / 500) % 2 ? "|" : " "}`;
@@ -143,6 +146,7 @@ export class Title {
       if (index === 2) return this.hostMap === 2 ? "Map  Market Annex" : this.hostMap === 3 ? "Map  Four Corners  \u00b7  Red vs Blue"
         : this.hostMap ? "Map  Original Chads" : "Map  Four Corners Depot";
       if (this.hostMap === 1 && index === 3) return this.hostEnemies ? "Enemies  On" : "Enemies  Off";
+      if (index === this.menuCount() - 3) return "Test connection";     // r210 (browser only)
       return index === this.menuCount() - 2 ? "Local practice" : "Back";
     }
     if (this.settingsMenu) return ["Video", "Controls", "Audio", "Back"][index];
@@ -229,6 +233,15 @@ export class Title {
       if (this.selected === 1) { if (this.hooks.join) this.hooks.join(); return; }
       if (this.selected === 2) { this.hostMap = [3, 2, 0, 1][this.hostMap & 3]; return; }
       if (this.hostMap === 1 && this.selected === 3) { this.hostEnemies = !this.hostEnemies; return; }
+      if (this.selected === this.menuCount() - 3) {
+        // r210: the STUN lookup an invite makes, alone; the result is the panel's hint line.
+        if (this.hooks.testConnection && !this.testing) {
+          this.testing = true; this.notice = "Testing your connection\u2026";
+          this.hooks.testConnection().then((text) => { this.testing = false; if (this.networkMenu) this.notice = text; },
+                                           () => { this.testing = false; if (this.networkMenu) this.notice = "The connection test could not run."; });
+        }
+        return;
+      }
       if (this.selected === this.menuCount() - 2) {
         // Local practice: the map (3 is the depot in red and blue teams), enemies on Original Chads.
         this.play({ kind: "practice", map: this.hostMap === 3 ? 0 : this.hostMap, teams: this.hostMap === 3, enemies: this.hostEnemies });
