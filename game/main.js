@@ -798,7 +798,13 @@ function hostAttach(invite) {
   link.onclose = () => {
     if (!S.lan) return;
     const peer = S.lan.peers.get(id);
-    if (!peer) return;
+    if (!peer) {
+      // r212: the answer was taken but no link opened (the browser gives up after about 15 s).
+      if (link.failed && invite.state === "connecting" && S.lan.invite === invite && lanScreens.mode === "host") {
+        lanScreens.reinvite().then(() => lanScreens.status("That player could not connect: no direct route between your two networks (a strict network on one side). Both of you can run Multiplayer \u00b7 Test connection. A new invite is ready."));
+      }
+      return;
+    }
     S.lan.peers.delete(id);
     worker.postMessage({ type: "peer-drop", id });
     if (lanScreens.mode === "host") { lanScreens.refresh(); lanScreens.status(`${peer.name} left; a bot plays on in a Bot Battle.`); }
@@ -852,6 +858,13 @@ function openJoin(prefill = "") {
         });
         return null;
       }
+      const waiting = joiner;
+      // r212: the first retry is 15 s without a reply from the host, then one every 8 s (Joiner.retry).
+      waiting.onretry = (n) => {
+        if (joiner !== waiting || S.client) return;
+        status(n < 8 ? "Send your answer back to the host: Copy link gives a link the host only has to open. Still waiting for the host\u2026"
+                     : "Still waiting for the host to open your answer. If they already have, your two networks cannot connect directly (a strict network on one side): both of you can run Multiplayer \u00b7 Test connection.");
+      };
       return joiner.answer(code);
     },
     cancel: () => { if (joiner && !S.client) { joiner.cancel(); joiner = null; } },

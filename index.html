@@ -10,6 +10,7 @@
   header b { color: #ffb455; letter-spacing: .04em; }
   header a { color: #8fc7e8; text-decoration: none; }
   header a:hover { text-decoration: underline; }
+  header #build { color: #6f8290; font: 12px/1.4 ui-monospace, Consolas, monospace; white-space: nowrap; }
   #stage { position: relative; width: 100%; display: flex; justify-content: center; background: #0a1116; }
   #stage:fullscreen { align-items: center; }
   canvas { display: block; }
@@ -74,7 +75,7 @@
 </head>
 <body>
 <header><b>CHADS DU COMBAT: PART DEUX</b><span>the native title, the arena, its bots and its camera in Mosaic, on WebAssembly</span>
-  <a href="brain/">Bot brain page</a><a href="check/">Compiler check page</a><a href="proof/">Determinism proof</a><a href="LICENSE.txt">Notice</a></header>
+  <a href="brain/">Bot brain page</a><a href="check/">Compiler check page</a><a href="proof/">Determinism proof</a><a href="LICENSE.txt">Notice</a><span id="build"></span></header>
 <div id="stage">
   <canvas id="view" width="1200" height="675"></canvas>
   <canvas id="title" width="1200" height="675"></canvas>
@@ -99,6 +100,6 @@
 <div class="keys">Title: ↑ ↓ or W S choose · Enter or Space select · ← → change a value · Esc back · right-click a sensitivity to type it · the music button (top right, or Tab to it) starts the music.
   In a match: mouse aim (M or ` mouse modes) · W A S D move · Space jump, hold for the jetpack · Shift sprint · 1-5 weapons · R reload · E use / talk · right mouse aim or scope · wheel zoom · C camera · Tab match stats · F11 fullscreen · Esc menu.
   Bot Battle: ← → change bot · Space take control. Replay: ← → player · Space pause · ↑ ↓ speed · , . 10 s · PgUp PgDn 1 min · R restart · H highlights · drag the timeline.</div>
-<script type="module" src="game/main.js"></script>
+<script src="game/boot.js"></script>
 </body>
 </html>

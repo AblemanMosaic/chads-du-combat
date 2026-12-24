@@ -160,11 +160,16 @@ export class Link {
   get buffered() { return this.channel ? this.channel.bufferedAmount : 0; }
   attachChannel(channel, pc) {
     this.channel = channel; this.pc = pc; channel.binaryType = "arraybuffer";
-    channel.onopen = () => { this.open = true; this.onopen && this.onopen(); };
+    const opened = () => { if (this.open) return; this.open = true; this.onopen && this.onopen(); };   // r212: once
+    channel.onopen = opened;
     channel.onmessage = (e) => { this.received += e.data.byteLength || e.data.length || 0; this.onmessage && this.onmessage(e.data); };
     channel.onclose = () => this.end();
-    if (pc) pc.addEventListener("connectionstatechange", () => { if (pc !== this.ignorePc && (pc.connectionState === "failed" || pc.connectionState === "closed")) this.end(); });
-    if (channel.readyState === "open") { this.open = true; queueMicrotask(() => this.onopen && this.onopen()); }
+    if (pc) pc.addEventListener("connectionstatechange", () => {
+      if (pc === this.ignorePc || (pc.connectionState !== "failed" && pc.connectionState !== "closed")) return;
+      if (pc.connectionState === "failed" && !this.open) this.failed = true;     // r212: never connected
+      this.end();
+    });
+    if (channel.readyState === "open") queueMicrotask(opened);
   }
   dropWebRtc() {                      // before the same-device fallback takes over
     const ch = this.channel, pc = this.pc;
@@ -302,14 +307,33 @@ export class Invite {
 
 // --- the joining side -------------------------------------------------------------------------
 export class Joiner {
-  constructor() { this.link = new Link("webrtc"); this.state = "idle"; }
+  constructor() { this.link = new Link("webrtc"); this.state = "idle"; this.attempts = 0; this.onretry = null; }
+  // r212: a browser gives up on a connection about 15 s after its checks get no reply, and on most
+  // home routers the host cannot reply until it has taken this player's answer, which a person
+  // sends by chat. So until the link has opened, giving up is not the end: the host's addresses
+  // are given to the browser again, which starts its checks anew (and keeps this side's router
+  // open to the host), for as long as the player waits: at the first give-up, then every 8 s (the
+  // browser ignores addresses it is still trying, and takes them again once it has dropped them).
+  async retry(pc) {
+    if (this.link.open || this.link.closed || pc.connectionState === "closed") { clearInterval(this.retryTimer); return; }
+    if (!this.retryTimer) this.retryTimer = setInterval(() => this.retry(pc), 8000);
+    ++this.attempts;
+    for (const line of this.hostCandidates) {
+      try { await pc.addIceCandidate({ candidate: line.slice(2), sdpMid: "0", sdpMLineIndex: 0 }); } catch { /* the next try may take it */ }
+    }
+    this.onretry && this.onretry(this.attempts);
+  }
   async answer(inviteCode) {
     const d = decodeDescription(inviteCode);
     if (d.type !== "offer") throw new Error("that is an answer code; paste the host's invite code");
     const pc = new RTCPeerConnection(ICE);
     pc.ondatachannel = (e) => this.link.attachChannel(e.channel, pc);
     this.link.pc = pc;
-    pc.addEventListener("connectionstatechange", () => { if (pc !== this.link.ignorePc && pc.connectionState === "failed") this.link.end(); });
+    this.hostCandidates = d.sdp.split("\r\n").filter((l) => l.startsWith("a=candidate:"));
+    pc.addEventListener("connectionstatechange", () => {
+      if (pc === this.link.ignorePc || pc.connectionState !== "failed" || this.link.closed) return;
+      if (this.link.open || this.link.received) this.link.end(); else if (!this.retryTimer) this.retry(pc);
+    });
     await pc.setRemoteDescription(d);
     await pc.setLocalDescription(await pc.createAnswer());
     await gathered(pc);
@@ -342,5 +366,5 @@ export class Joiner {
       }
     };
   }
-  cancel() { if (this.bc) this.bc.close(); this.link.end(); }
+  cancel() { clearInterval(this.retryTimer); if (this.bc) this.bc.close(); this.link.end(); }
 }

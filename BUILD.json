@@ -1,5 +1,9 @@
 {
  "schema": "chads.web-game.build.v1",
+ "build": {
+  "id": "09fb5d90",
+  "label": "r212"
+ },
  "license": "All rights reserved (LICENSE.txt)",
  "local_only": true,
  "compiler": {
@@ -93,7 +97,7 @@
   "native_jpeg_bytes_mean": 45715,
   "web_jpeg_bytes_mean": 24573
  },
- "total_bytes": 50031146,
+ "total_bytes": 50036318,
  "files": [
   {
    "file": "assets/arena-cast.pack",
@@ -231,6 +235,11 @@
    "sha256": "d6149d0ee590ead2b36060847862c52147f36673e644be488e298a00e4c4021c"
   },
   {
+   "file": "game/boot.js",
+   "bytes": 2429,
+   "sha256": "35235d14d69258a3b1556b29494bdc362814d3e50010798a04ff9c4b3dc960ce"
+  },
+  {
    "file": "game/contacts.js",
    "bytes": 2682,
    "sha256": "c5d2ece9b5be42b2143f0416a6040c470bd07dbb7574eeebca99950567bab565"
@@ -262,8 +271,8 @@
   },
   {
    "file": "game/lan.js",
-   "bytes": 19217,
-   "sha256": "a9e24eac39a09e35c1141ca882c1c60c3dc2bc96fad0eaf8f3fffe54c11d6542"
+   "bytes": 20762,
+   "sha256": "b476526336725804baddd0fc9cafdd6ee186f2c68d9aec7badc928305542fc90"
   },
   {
    "file": "game/lanui.js",
@@ -272,8 +281,8 @@
   },
   {
    "file": "game/main.js",
-   "bytes": 67300,
-   "sha256": "e33198b84d9f787d0dd121d03ddc2012881e37f445d61c7b539f2fc4932dfcc5"
+   "bytes": 68380,
+   "sha256": "cb3dbb1590b455fa09c9253ff339d4088e01ba17d4ddeffd323c6a0bce1f915b"
   },
   {
    "file": "game/menu.js",
@@ -347,8 +356,8 @@
   },
   {
    "file": "index.html",
-   "bytes": 8082,
-   "sha256": "a0f9ee2169304867e127de45879104486b92e9126e898e06a2cec9bbd2cd34f0"
+   "bytes": 8200,
+   "sha256": "c6d220531a50bed53526efa0b21a48f7e189bcb7ce06e806c6fe075d501c6806"
   },
   {
    "file": "LICENSE.txt",
