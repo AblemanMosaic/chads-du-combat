@@ -78,7 +78,7 @@ export class LanScreens {
     const answer = el("textarea", { id: "joinAnswer", class: "code", rows: "3", readonly: "", "aria-label": "Your answer code for the host" });
     const answerRow = el("div", { class: "answer", hidden: "" },
       el("div", { class: "label" }, "Your answer \u00b7 send it back to the host"),
-      el("div", { class: "pair" }, answer, this.linkButton(answer, answerLink, "Copy link"), this.copyButton(answer)));
+      el("div", { class: "pair" }, answer, this.linkButton(answer, answerLink, "Copy link")));
     const connect = el("button", { class: "primary", type: "button" }, "Connect");
     const back = el("button", { class: "plain", type: "button" }, "Back");
     let busy = false;
@@ -88,7 +88,7 @@ export class LanScreens {
       hint.textContent = code.value.trim() ? (/^(wss?:|[\d\[]|localhost)/i.test(code.value.trim()) ? "Connecting\u2026" : "Making your answer code\u2026") : "Looking for a host in another tab of this browser\u2026";
       try {
         const reply = await actions.connect(code.value.trim(), (status) => { hint.textContent = status; });
-        if (reply) { answer.value = reply; answerRow.hidden = false; hint.textContent = "Send your answer back to the host: Copy link gives a link the host only has to open; Copy gives the code to paste. Waiting for the host\u2026"; answer.focus(); answer.select(); }
+        if (reply) { answer.value = reply; answerRow.hidden = false; hint.textContent = "Send your answer back to the host: Copy link gives a link the host only has to open. Waiting for the host\u2026"; answer.focus(); answer.select(); }
       } catch (e) {
         hint.textContent = String(e && e.message || e); busy = false; connect.disabled = false; code.readOnly = false;
       }
@@ -139,7 +139,7 @@ export class LanScreens {
       el("h2", { id: "lanHeading" }, "HOST GAME"),
       el("div", { class: "sub" }, "One invite per player \u00b7 over the internet or your network"),
       el("div", { class: "label" }, "1  Invite for the next player"),
-      el("div", { class: "pair" }, invite, this.linkButton(invite, inviteLink, "Copy link"), this.copyButton(invite)),
+      el("div", { class: "pair" }, invite, this.linkButton(invite, inviteLink, "Copy link")),
       el("div", { class: "label" }, "2  The player's answer (link or code)"),
       el("div", { class: "pair" }, answer, add),
       list,

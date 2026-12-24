@@ -93,7 +93,7 @@
   "native_jpeg_bytes_mean": 45715,
   "web_jpeg_bytes_mean": 24573
  },
- "total_bytes": 50031226,
+ "total_bytes": 50031146,
  "files": [
   {
    "file": "assets/arena-cast.pack",
@@ -267,8 +267,8 @@
   },
   {
    "file": "game/lanui.js",
-   "bytes": 9903,
-   "sha256": "1fc0d510824e65b80c5e74555394e697be11d0e1677a4f53ff1da6d698019473"
+   "bytes": 9823,
+   "sha256": "0e6efb7c7d9c5a5f3119688fce95c4c25049845981df8315e6342b865d905f23"
   },
   {
    "file": "game/main.js",
