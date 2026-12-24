@@ -1,8 +1,8 @@
 {
  "schema": "chads.web-game.build.v1",
  "build": {
-  "id": "09fb5d90",
-  "label": "r212"
+  "id": "22aebd21",
+  "label": "r213"
  },
  "license": "All rights reserved (LICENSE.txt)",
  "local_only": true,
@@ -59,6 +59,14 @@
    "fuel": "5000",
    "memory_bytes": 8
   },
+  "chads-sound-cues": {
+   "hlir_sha256": "6aaa0fcfe19f887293472ad4802936122dc69681c0a0e8ea96ebeee3717a2c42",
+   "wasm_bytes": 10223,
+   "wasm_sha256": "a75e9f409312cccd9e8aaf52fd2bc17119172497e89fb0873544044f513b5efb",
+   "r003_equals_js_target": true,
+   "fuel": "400000",
+   "memory_bytes": 11960
+  },
   "world-motion": {
    "hlir_sha256": "f06b5dd1ffb8721c65a831e3c7247ba5d479693cce073e6e6e95ec628f13cabe",
    "wasm_bytes": 103323,
@@ -97,7 +105,7 @@
   "native_jpeg_bytes_mean": 45715,
   "web_jpeg_bytes_mean": 24573
  },
- "total_bytes": 50036318,
+ "total_bytes": 50043902,
  "files": [
   {
    "file": "assets/arena-cast.pack",
@@ -231,8 +239,8 @@
   },
   {
    "file": "game/audio.js",
-   "bytes": 11987,
-   "sha256": "d6149d0ee590ead2b36060847862c52147f36673e644be488e298a00e4c4021c"
+   "bytes": 8710,
+   "sha256": "226a50a235a72bf4b5230c554f978f32a09149faa8a21a1528e06708ac8d477d"
   },
   {
    "file": "game/boot.js",
@@ -281,8 +289,8 @@
   },
   {
    "file": "game/main.js",
-   "bytes": 68380,
-   "sha256": "cb3dbb1590b455fa09c9253ff339d4088e01ba17d4ddeffd323c6a0bce1f915b"
+   "bytes": 68506,
+   "sha256": "d93750c010514e3702cb4f2cba842e8705cbfe02b4134c9289eb8c59daf29481"
   },
   {
    "file": "game/menu.js",
@@ -393,6 +401,16 @@
    "file": "modules/chads-mix.wasm",
    "bytes": 1209,
    "sha256": "71b8b04ff98ed733f35e3ba08a391efef8afb6dd6442f1311beefd3df0396e86"
+  },
+  {
+   "file": "modules/chads-sound-cues.json",
+   "bytes": 512,
+   "sha256": "e47f67d6c097dc2a3a21b059c33c07985af750cb413382e6692d86614d13608b"
+  },
+  {
+   "file": "modules/chads-sound-cues.wasm",
+   "bytes": 10223,
+   "sha256": "a75e9f409312cccd9e8aaf52fd2bc17119172497e89fb0873544044f513b5efb"
   },
   {
    "file": "modules/world-match-tiles.json",

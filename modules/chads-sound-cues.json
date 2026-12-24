@@ -1,0 +1,16 @@
+{
+ "inputCap": 10272,
+ "outputCap": 512,
+ "outputBase": 10272,
+ "arenaBase": 10784,
+ "fuel": "400000",
+ "memoryBytes": 11960,
+ "functions": 16,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.w4.local-candidate",
+ "js_sha256": "a75e9f409312cccd9e8aaf52fd2bc17119172497e89fb0873544044f513b5efb",
+ "js_bytes": 10223,
+ "name": "chads-sound-cues",
+ "wasm_sha256": "a75e9f409312cccd9e8aaf52fd2bc17119172497e89fb0873544044f513b5efb",
+ "hlir_sha256": "6aaa0fcfe19f887293472ad4802936122dc69681c0a0e8ea96ebeee3717a2c42"
+}

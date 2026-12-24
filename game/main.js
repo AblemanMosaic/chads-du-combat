@@ -13,7 +13,7 @@ import { smoothSnapshot, remainder } from "./smooth.js";
 import { fxSprites } from "./fx.js";
 import { Hud } from "./hud.js";
 import { Control, VK } from "./controls.js";
-import { Sound, DRY } from "./audio.js";
+import { Sound, SoundCues, DRY } from "./audio.js";
 import { saveReplay, listReplays, loadReplay, pruneReplays } from "./replays.js";
 import { controlBytes } from "../engine/engine.js";
 import { worldRecords, hudMap, wireSnapshot, MAP_KEYS, MAP_TITLES, WIRE_BYTES, PLAYERS } from "../engine/world.js";
@@ -120,7 +120,7 @@ S.lanScreens = lanScreens;
 async function boot() {
   const t0 = performance.now();
   statusLine.textContent = "Loading the Mosaic modules and the arena packs...";
-  const names = ["world-match-web", "world-match-tiles", "world-view", "chads-hud-layout", "chads-mix", "arena-input", "world-motion"];
+  const names = ["world-match-web", "world-match-tiles", "world-view", "chads-hud-layout", "chads-mix", "arena-input", "world-motion", "chads-sound-cues"];
   const [bins, metas, worlds, visual, cast, manifest] = await Promise.all([
     Promise.all(names.map((n) => fetchBytes(`modules/${n}.wasm`))),
     Promise.all(names.map((n) => fetchJson(`modules/${n}.json`))),
@@ -137,6 +137,7 @@ async function boot() {
   control = new Control(inputModuleCompiled, modules["arena-input"].meta, 0);
   prediction = new Prediction(await WebAssembly.compile(modules["world-motion"].bytes), modules["world-motion"].meta);
   sound = new Sound();
+  sound.cues = new SoundCues(await WebAssembly.compile(modules["chads-sound-cues"].bytes), modules["chads-sound-cues"].meta);
   S.sound = sound;
   menu = new MatchMenu({
     get settings() { return S.settings; },
@@ -272,7 +273,7 @@ function onSnapshot(m) {
   if (sound.ctx && !m.seeked && !m.started) {
     const p = 64 + 128 * slot;
     const ear = [w.getFloat64(p + 48, true), w.getFloat64(p + 88, true) + 1.86, w.getFloat64(p + 56, true)];
-    sound.play(sound.rules.observe(wire, ear));
+    sound.run(sound.cues.observe(wire, ear));
   }
   if (m.started) { S.watchCam.ready = false; S.metrics.setupMs = Math.round(m.setupMs); }
   if (m.seeked) { S.replayEnd = false; S.metrics.lastSeekMs = Math.round(m.seekMs); statusLine.textContent = S.helpText; }
@@ -333,7 +334,7 @@ function drawFrame(now) {
       S.dryPress = c.jump_press;
       const me = player(S.current, S.ownSlot);
       if (!first && sound.ctx && !killcam.active && me.present && me.health > 0 && me.vehicle < 0 && me.fuel <= 0)
-        sound.play(sound.rules.play(DRY));
+        sound.run(sound.cues.play(DRY));
     }
     if (S.travelPending) { c.travel_to = S.travelTo; c.travel_press = S.travelPress; }
     if (S.mode === "client") clientSend(c, now);
@@ -642,7 +643,7 @@ function resetMatch(cfg, kind) {
   scan = new ReplayScan(); killcam = new KillCam(); S.killcam = killcam; prediction.reset();
   S.settings = video.load(); applySettings("all");      // a game starts from the saved settings
   control = new Control(inputModuleCompiled, modules["arena-input"].meta, 0);
-  sound.rules = new (sound.rules.constructor)();
+  sound.cues.reset();
 }
 async function begin(cfg, kind, replay) {
   resetMatch(cfg, kind);

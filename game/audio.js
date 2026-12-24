@@ -5,7 +5,11 @@
 // identity, shots by their line, the sniper's barrel stretch, jetpack bursts every sixth draining
 // snapshot, a cough when the tank runs dry, the click of an empty tank) and mixed by the native
 // mixer's own Mosaic body (chads-mix.hlir on WASM) in 512-sample blocks in an AudioWorklet.
+// r213: the choosing is no longer here. The Mosaic module chads-sound-cues decides and writes a
+// command list; Sound.run carries it out.
 import { Random } from "./fx.js";
+import { MosaicInstance, Words } from "../engine/mosaic.js";
+import { WIRE_BYTES } from "../engine/world.js";
 
 const TAU = 6.28318530717958647692, RATE = 22050;
 const ROCKET = 2, GRENADE = 3, WRECK = 4, SNIPER = 4, ENEMY = 5, JET = 6, SPUTTER = 7, DRY = 8;
@@ -114,104 +118,22 @@ export function heard(kind, exploding, variant, band, gain) {
   return out;
 }
 
-function bandOf(distance, reach) {
-  if (!(distance >= 0) || distance >= reach) return -1;
-  return Math.min(BANDS - 1, Math.trunc(BANDS * distance / reach));
-}
-
-const FNV = 1099511628211n, M64 = (1n << 64n) - 1n;
-const llround = (x) => Math.sign(x) * Math.round(Math.abs(x));
-
-// The cue rules (Audio::take and arena_audio_observe / _play) over wire snapshots.
-export class SoundRules {
-  constructor() {
-    this.observed = new Set(); this.shots = new Set();
-    this.lastTake = new Int32Array(18); this.pick = 0x9e3779b9;
-    this.fuel = new Float64Array(20).fill(-1); this.draining = new Int32Array(20);
+// The cue rules (which sounds start, which take, how far away) are the Mosaic module
+// chads-sound-cues (chads-sound-cues.hlir). This only packs its input (a command word, the ear,
+// the wire snapshot) and hands back its output: a command list, 8 bytes a command.
+export class SoundCues {
+  constructor(module, meta) { this.body = new MosaicInstance(module, meta); this.words = new Words(meta.inputCap); this.refused = 0; }
+  list(words) {
+    try { return this.body.run(words.view8()).output; } catch (e) { ++this.refused; return new Uint8Array(0); }
   }
-  take(kind, exploding) {
-    const i = kind * 2 + exploding;
-    let p = this.pick >>> 0;
-    p = (p ^ (p << 13)) >>> 0; p = (p ^ (p >>> 17)) >>> 0; p = (p ^ (p << 5)) >>> 0;
-    this.pick = p;
-    const next = (this.lastTake[i] + 1 + (p % (VARIANTS - 1))) % VARIANTS;
-    this.lastTake[i] = next;
-    return next;
-  }
-  play(kind) { return [{ kind, exploding: 0, variant: this.take(kind, 0), band: 0 }]; }
-  observe(wire, ear) {
-    const w = new DataView(wire);
-    const cues = [], current = new Set();
-    const consider = (identity, kind, exploding, age, p) => {
-      current.add(identity);
-      if (this.observed.has(identity) || age > .22) return;
-      const band = bandOf(Math.hypot(ear[0] - p[0], ear[1] - p[1], ear[2] - p[2]), exploding ? 115 : 30);
-      if (band < 0) return;
-      cues.push({ kind, exploding: exploding ? 1 : 0, variant: this.take(kind, exploding ? 1 : 0), band });
-    };
-    const np = w.getUint32(44, true), ne = w.getUint32(48, true), nf = w.getUint32(40, true);
-    for (let i = 0; i < np; ++i) {
-      const o = 8688 + 64 * i, kind = w.getInt32(o + 4, true);
-      consider(w.getInt32(o, true), kind, false, (kind === ROCKET ? 2.25 : 2.35) - w.getFloat64(o + 56, true),
-               [w.getFloat64(o + 8, true), w.getFloat64(o + 16, true), w.getFloat64(o + 24, true)]);
-    }
-    for (let i = 0; i < ne; ++i) {
-      const o = 9456 + 64 * i;
-      consider(w.getInt32(o, true), w.getInt32(o + 4, true), true, w.getFloat64(o + 56, true),
-               [w.getFloat64(o + 8, true), w.getFloat64(o + 16, true), w.getFloat64(o + 24, true)]);
-    }
-    const shots = new Set();
-    for (let i = 0; i < nf; ++i) {
-      const o = 7792 + 56 * i, kind = w.getInt32(o, true);
-      const start = [w.getFloat64(o + 8, true), w.getFloat64(o + 16, true), w.getFloat64(o + 24, true)];
-      const end = [w.getFloat64(o + 32, true), w.getFloat64(o + 40, true), w.getFloat64(o + 48, true)];
-      let key = 1469598103934665603n;
-      key = ((key ^ BigInt(kind >>> 0)) * FNV) & M64;
-      for (let a = 0; a < 3; ++a) {
-        key = ((key ^ BigInt.asUintN(64, BigInt(llround(start[a] * 1000)))) * FNV) & M64;
-        key = ((key ^ BigInt.asUintN(64, BigInt(llround(end[a] * 1000)))) * FNV) & M64;
-      }
-      while (shots.has(key)) key = ((key ^ 0x9e3779b97f4a7c15n) * FNV) & M64;
-      shots.add(key);
-      if (this.shots.has(key)) continue;
-      const gun = gunshot(kind);
-      if (!gun) continue;
-      if (kind === 4) {
-        let barrel = false;
-        for (let s = 0; s < 20 && !barrel; ++s) {
-          const p = 64 + 128 * s;
-          barrel = !!w.getUint32(p, true) && w.getInt32(p + 20, true) === 4
-            && Math.hypot(start[0] - w.getFloat64(p + 48, true), start[2] - w.getFloat64(p + 56, true)) <= 3.2
-            && Math.abs(start[1] - w.getFloat64(p + 88, true) - 1.86) <= 2.2;
-        }
-        if (!barrel) continue;
-      }
-      const band = bandOf(Math.hypot(ear[0] - start[0], ear[1] - start[1], ear[2] - start[2]), gun.reach);
-      if (band < 0) continue;
-      cues.push({ kind, exploding: 0, variant: this.take(kind, 0), band });
-    }
-    for (let s = 0; s < 20; ++s) {
-      const p = 64 + 128 * s;
-      const fuel = w.getFloat64(p + 104, true), was = this.fuel[s];
-      const flying = !!w.getUint32(p, true) && w.getInt32(p + 4, true) > 0 && w.getInt32(p + 28, true) < 0 && Number.isFinite(fuel);
-      this.fuel[s] = flying ? fuel : -1;
-      const draining = flying && was >= 0 && fuel < was - 1e-9;
-      const run = this.draining[s] = draining ? this.draining[s] + 1 : 0;
-      if (!draining) continue;
-      const band = bandOf(Math.hypot(ear[0] - w.getFloat64(p + 48, true), ear[1] - w.getFloat64(p + 88, true) - 1.2, ear[2] - w.getFloat64(p + 56, true)), 45);
-      if (band < 0) continue;
-      if (fuel <= 0) cues.push({ kind: SPUTTER, exploding: 0, variant: this.take(SPUTTER, 0), band });
-      else if (run % 6 === 1) cues.push({ kind: JET, exploding: 0, variant: this.take(JET, 0), band });
-    }
-    this.shots = shots;
-    this.observed = current;
-    return cues;
-  }
+  observe(wire, ear) { return this.list(this.words.reset().w(1).f(ear[0]).f(ear[1]).f(ear[2]).bytes(new Uint8Array(wire, 0, WIRE_BYTES))); }
+  play(kind) { return this.list(this.words.reset().w(2).w(kind)); }
+  reset() { this.list(this.words.reset().w(3)); }
 }
 
 // The page's sound: an AudioContext at the mixer's 22,050 Hz and the worklet that mixes.
 export class Sound {
-  constructor() { this.ctx = null; this.node = null; this.cache = new Map(); this.volume = 1; this.rules = new SoundRules(); this.started = 0; }
+  constructor() { this.ctx = null; this.node = null; this.cache = new Map(); this.volume = 1; this.cues = null; this.started = 0; }
   async start(mixModule, mixMeta) {
     if (this.ctx) { if (this.ctx.state !== "running") await this.ctx.resume(); return; }
     this.ctx = new AudioContext({ sampleRate: RATE, latencyHint: "interactive" });
@@ -222,12 +144,16 @@ export class Sound {
     this.node.connect(this.ctx.destination);
   }
   setVolume(percent) { if (percent !== this.volume * 100) { this.volume = percent / 100; this.cache.clear(); } }
-  play(cues) {
+  // Carries out a command list: op 1 = start a sound (kind, exploding, take, distance band).
+  run(list) {
     if (!this.node || !this.volume) return;
-    for (const c of cues) {
-      const key = ((c.kind * 2 + c.exploding) * VARIANTS + c.variant) * BANDS + c.band;
+    for (let at = 0; at + 8 <= list.length; at += 8) {
+      if (list[at] !== 1) continue;
+      const kind = list[at + 1], exploding = list[at + 2], variant = list[at + 3], band = list[at + 4];
+      if (kind > DRY || exploding > 1 || variant >= VARIANTS || band >= BANDS) continue;
+      const key = ((kind * 2 + exploding) * VARIANTS + variant) * BANDS + band;
       let wave = this.cache.get(key);
-      if (!wave) { wave = heard(c.kind, !!c.exploding, c.variant, c.band, .80 * this.volume); this.cache.set(key, wave); }
+      if (!wave) { wave = heard(kind, !!exploding, variant, band, .80 * this.volume); this.cache.set(key, wave); }
       this.node.port.postMessage({ type: "play", pcm: wave });
       ++this.started;
     }
