@@ -7,7 +7,7 @@
  "memoryBytes": 2336,
  "functions": 14,
  "nan": "x64",
- "target": "mosaic.sh2.wasm.f64.w4.local-candidate",
+ "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
  "js_sha256": "f1af875818daa4bf41fe2346154fa91684e496e43fad4512be2ae1dc1339e637",
  "js_bytes": 10476,
  "name": "chads-control",

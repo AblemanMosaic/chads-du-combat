@@ -18,8 +18,9 @@ import { saveReplay, listReplays, loadReplay, pruneReplays } from "./replays.js"
 import { controlBytes } from "../engine/engine.js";
 import { worldRecords, hudMap, wireSnapshot, MAP_KEYS, MAP_TITLES, WIRE_BYTES, PLAYERS } from "../engine/world.js";
 import { ReplayScan, snapOf, lround } from "./stats.js";
-import { highlightBanner, replayBanner, watchingBanner, noHighlights, panelWords } from "./words.js";
+import { drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner, drawNoHighlights, drawPanel, drawTimeline } from "./words.js";
 import { KillCam, statsRows } from "./killcam.js";
+import * as keys from "./keys.js";
 import { MatchMenu, NOTICE } from "./menu.js";
 import { Prediction } from "./motion.js";
 import { Title, Reel } from "./title.js";
@@ -259,8 +260,7 @@ function onSnapshot(m) {
   const watching = ownBot || !live;
   S.watching = watching; S.ownSlot = own; S.botsMask = m.bots;
   if (watching) {
-    selectWatch(wire);
-    if (S.takePending && S.seatRequest < 0 && live) {
+    if (selectWatch(wire, (S.takePending ? keys.TAKE : 0) | (S.seatRequest >= 0 ? keys.REQUESTED : 0))) {
       S.seatRequest = S.watchSeat; S.seatRequestAt = now;
       if (S.mode === "client") ++S.client.travelPress;      // native: ++input.travel_press, sent as 16 + seat
       else worker.postMessage({ type: "input", request: S.seatRequest });
@@ -282,16 +282,16 @@ function onSnapshot(m) {
 }
 function setSlot(wire, slot) { new DataView(wire).setUint32(4, slot, true); }
 // In a replay every player can be watched; in a Bot Battle, the bots (← → step through them).
-function selectWatch(wire) {
+// r229: which seat that is, and whether a take asked for becomes a seat request (flags: keys.TAKE,
+// keys.REQUESTED), is the Mosaic module chads-keys' (game/keys.js). Returns true for a request.
+function selectWatch(wire, flags = 0) {
   const w = new DataView(wire);
-  const watchable = (seat) => seat >= 0 && seat < PLAYERS && w.getUint32(64 + 128 * seat, true)
-    && (S.mode === "replay" || ((S.botsMask >>> seat) & 1));
-  if (!watchable(S.watchSeat)) S.watchSeat = S.ownSlot;
-  for (let step = 1; S.watchStep && step < PLAYERS; ++step) {
-    const seat = (S.watchSeat + S.watchStep * step + PLAYERS) % PLAYERS;
-    if (watchable(seat)) { S.watchSeat = seat; break; }
-  }
+  let present = 0;
+  for (let seat = 0; seat < PLAYERS; ++seat) if (w.getUint32(64 + 128 * seat, true)) present |= 1 << seat;
+  const r = keys.watch(flags | (S.mode === "replay" ? keys.REPLAY : 0), S.watchSeat, S.watchStep, S.ownSlot, present, S.botsMask);
+  S.watchSeat = r.seat;
   S.watchStep = 0;
+  return r.take;
 }
 const player = (wire, seat) => {
   const w = new DataView(wire), o = 64 + 128 * seat;
@@ -434,21 +434,25 @@ function overlay(wire, live) {
   const dv = new DataView(wire);
   const seconds = S.tick / 30, total = S.replayTicks / 30;
   if (!live && !S.paused) timeline(total);
-  let goal = "";
-  if (killcam.active) goal = killcam.banner;
-  else if (!live && performance.now() / 1000 < S.highlightNoticeUntil) goal = noHighlights();
-  else if (!live && S.highlightPlaying >= 0) {
+  // r228: the goal banner is placed and drawn by the platform module chads-match-text
+  // (game/words.js); which banner it is, and its numbers, are chosen here.
+  // r229: which banner (none under the menu), and the replay's state on it, is the Mosaic module chads-keys' answer.
+  const chosen = keys.banner((S.paused ? keys.MENU : 0) | (live ? 0 : keys.REPLAY) | (killcam.active ? keys.KILLCAM : 0)
+    | (S.watching ? keys.WATCHING : 0) | (S.replayPaused ? keys.PAUSED : 0) | (S.replayEnd ? keys.ENDED : 0)
+    | (S.seatRequest >= 0 ? keys.REQUESTED : 0), S.speedStep, S.tick, S.replayTicks, performance.now() / 1000,
+    S.highlightNoticeUntil, live ? -1 : S.highlightPlaying);
+  if (chosen.kind === 5) drawGoalText(hud, killcam.banner);
+  else if (chosen.kind === 4) drawNoHighlights(hud);
+  else if (chosen.kind === 1) {
     const h = S.replayScan.highlights[S.highlightPlaying];
-    goal = highlightBanner(S.highlightPlaying + 1, S.replayScan.highlights.length, h.label, seconds, total);
-  } else if (!live) {
+    drawHighlightBanner(hud, S.highlightPlaying + 1, S.replayScan.highlights.length, h.label, seconds, total);
+  } else if (chosen.kind === 2) {
     const seat = dv.getUint32(4, true), mode = dv.getUint32(52, true), bots = dv.getUint32(10224, true);
-    const state = S.replayEnd || S.tick >= S.replayTicks ? 0 : S.replayPaused ? 1 : S.speedStep + 3;
-    goal = replayBanner(seconds, total, state, seat, mode, bots);
-  } else if (S.watching) {
+    drawReplayBanner(hud, seconds, total, chosen.a, seat, mode, bots);
+  } else if (chosen.kind === 3) {
     const seat = dv.getUint32(4, true), mode = dv.getUint32(52, true);
-    goal = watchingBanner(seat, mode, S.seatRequest >= 0);
+    drawWatchingBanner(hud, seat, mode, chosen.a === 1);
   }
-  if (!S.paused && goal) { hud.fill(330, 58, 870, 88, 0x0A1116, 220); hud.text(goal, 338, 60, 862, 86, 0xFFD36B, 1, 0); }
   // Talk: E beside a contact (the Market Annex's or Town's people).
   const map = dv.getUint32(0, true), slot = dv.getUint32(4, true);
   const self = player(wire, slot < 4 ? slot : 0);
@@ -494,38 +498,19 @@ function statsPanel() {
   const { numbers, last } = killcam.numbers(scan.tracker, t);
   const selfRow = killcam.active ? killcam.self : S.ownSlot;
   const seats = statsRows(numbers, selfRow);
-  const top = 112, low = top + 34 + 20 + seats.length * 20 + 24;
-  // r219: every word of the panel is the platform module chads-match-text's (game/words.js).
-  const words = panelWords(last && numbers.winner >= 0, numbers.mode, numbers.winner, numbers.bots, seats.map((seat) => {
+  // r228: the panel is placed and drawn by the platform module chads-match-text (game/words.js):
+  // its box, the title, the column heads, each row (the player's own highlighted) and the hint.
+  drawPanel(hud, last && numbers.winner >= 0, numbers.mode, numbers.winner, numbers.bots, selfRow, seats.map((seat) => {
     const p = numbers.players[seat];
     return [seat, p.kills, p.deaths, p.best_streak, p.longest_kill, p.dealt, p.accuracy(), p.favourite()];
   }));
-  const titleText = words.title;
-  const columns = [["", 316, 456, 0], [words.heads[0], 456, 496, 1], [words.heads[1], 496, 536, 1], [words.heads[2], 536, 586, 1],
-                   [words.heads[3], 586, 646, 1], [words.heads[4], 646, 706, 1], [words.heads[5], 706, 756, 1], ["", 764, 884, 0]];
-  hud.fill(300, top, 900, low, 0x0A1116, 230);
-  hud.text(titleText, 316, top + 6, 884, top + 32, 0xFFB455, 0, 0);
-  for (const [name, x, right, align] of columns) if (name) hud.text(name, x, top + 34, right, top + 54, 0x9FB4BF, align, 0);
-  seats.forEach((seat, row) => {
-    const y = top + 56 + row * 20, colour = seat === selfRow ? 0xFFB455 : 0xFFF1D6;
-    (words.rows[row] || []).forEach((cell, k) => hud.text(cell, columns[k][1], y, columns[k][2], y + 20, colour, columns[k][3], 0));
-  });
-  hud.text(words.close, 316, low - 22, 884, low - 2, 0x9FB4BF, 0, 0);
 }
 
 // r200: the replay's timeline under the banner (330..870 at y 94..102), with r201's marks.
+// r228: placed and drawn by the platform module chads-match-text (game/words.js) from the seconds
+// played, the replay's seconds and each highlight's start; TIMELINE above is where a click lands.
 function timeline(total) {
-  const { left, right, top, low } = TIMELINE;
-  const done = total > 0 ? Math.min(1, Math.max(0, S.tick / 30 / total)) : 0;
-  const at = left + lround(done * (right - left));
-  hud.fill(left - 4, top - 5, right + 4, low + 5, 0x0A1116, 200);
-  hud.fill(left, top, right, low, 0x3A444C);
-  if (at > left) hud.fill(left, top, at, low, 0xFFB455);
-  hud.fill(Math.max(left, at - 2), top - 4, Math.min(right, at + 2), low + 4, 0xFFF1D6);
-  for (const h of (S.replayScan && S.replayScan.highlights) || []) {
-    const x = left + lround((total > 0 ? Math.min(1, Math.max(0, h.start / total)) : 0) * (right - left));
-    hud.fill(x - 1, top - 9, x + 2, top - 2, 0x5FD3FF, 255);
-  }
+  drawTimeline(hud, S.tick / 30, total, ((S.replayScan && S.replayScan.highlights) || []).map((h) => h.start));
 }
 
 function avg(a) { return a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0; }
@@ -1008,26 +993,27 @@ function checkReplayEnd() {
 function replayControl(msg) { worker.postMessage({ type: "replay-control", ...msg }); }
 function seekTo(tick) { S.highlightPlaying = -1; replayControl({ seek: Math.max(0, Math.min(S.replayTicks, Math.round(tick))) }); }
 // H: the next best moment after the one playing (or after the clock), from its player's view.
+// r229: which highlight plays, when the reel moves on, and where the replay goes are the Mosaic
+// module chads-keys' (game/keys.js); the page sends the engine what it answers.
 function playHighlight(which) {
   const h = S.replayScan.highlights[which];
   S.highlightPlaying = which;
   S.watchSeat = h.seat; S.watchStep = 0;
   S.replayPaused = false;
-  replayControl({ seek: Math.round(Math.min(h.start, S.replayTicks / 30) * 30), paused: false });
+  replayControl({ seek: Math.round(keys.highlightStart(h.start, S.replayTicks / 30) * 30), paused: false });
 }
 function nextHighlight() {
   const list = (S.replayScan && S.replayScan.highlights) || [];
-  if (!list.length) { S.highlightNoticeUntil = performance.now() / 1000 + 2.0; return; }
-  let which = S.highlightPlaying >= 0 ? S.highlightPlaying + 1 : 0;
-  if (S.highlightPlaying < 0) while (which < list.length && list[which].start < S.tick / 30 - .5) ++which;
-  playHighlight(which % list.length);
+  const r = keys.next(S.highlightPlaying, list.map((h) => h.start), S.tick / 30);
+  if (r.which < 0) { S.highlightNoticeUntil = performance.now() / 1000 + r.notice; return; }
+  playHighlight(r.which);
 }
 setInterval(() => {      // the reel plays on through the rest: the next at each one's end
-  if (S.phase !== "playing" || S.mode !== "replay" || S.highlightPlaying < 0 || S.replayPaused || S.paused) return;
+  if (S.phase !== "playing" || S.mode !== "replay" || S.highlightPlaying < 0) return;
   const list = S.replayScan.highlights;
-  if (S.tick / 30 >= list[S.highlightPlaying].end) {
-    if (S.highlightPlaying + 1 < list.length) playHighlight(S.highlightPlaying + 1); else S.highlightPlaying = -1;
-  }
+  const r = keys.reel((S.replayPaused ? keys.PAUSED : 0) | (S.paused ? keys.MENU : 0), S.highlightPlaying, list.length,
+                      S.tick / 30, list[S.highlightPlaying].end);
+  if (r.act === 1) playHighlight(r.which); else if (r.act === 2) S.highlightPlaying = -1;
 }, 30);
 
 // --- input (arena_window_proc) ----------------------------------------------------------------
@@ -1066,24 +1052,31 @@ window.addEventListener("keydown", (e) => {
     if (!S.paused) openMenu(); else menu.key(code, e.key, first);
     return;
   }
-  if (S.paused) { menu.key(code, e.key, first); return; }
-  if (S.mode === "replay") {
-    // A replay is only watched: ← → player, Space pause, ↑ ↓ speed, R restart, H highlights,
-    // , . 10 s, PgUp PgDn a minute. Nothing reaches the controls.
+  // r229: what the key does (a replay's ← → player, Space pause, ↑ ↓ speed, R restart, H highlights,
+  // , . 10 s, PgUp PgDn a minute; a match's Space, Tab, watch keys, mouse-mode keys and E) is the
+  // Mosaic module chads-keys' answer (game/keys.js), the one the Windows game runs; the page
+  // carries it out. In a replay nothing reaches the controls.
+  const replay = S.mode === "replay";
+  const k = keys.key(code, (S.paused ? keys.MENU : 0) | (replay ? keys.REPLAY : 0) | (killcam.active ? keys.KILLCAM : 0)
+    | (S.watching ? keys.WATCHING : 0) | (killcam.statsOpen ? keys.STATS : 0) | (S.replayPaused ? keys.PAUSED : 0)
+    | (first ? keys.FIRST : 0), S.speedStep, S.talkNear, S.talkOpen, S.mouseMode);
+  if (k.route === 1) { menu.key(code, e.key, first); return; }
+  if (k.act === keys.ACT.watch) S.watchStep = k.watchStep;
+  else if (k.act === keys.ACT.pause) { S.replayPaused = k.paused; replayControl({ paused: S.replayPaused }); }
+  else if (k.act === keys.ACT.speed) { S.speedStep = k.speedStep; S.speed = k.speed; replayControl({ speed: S.speed }); }
+  else if (k.act === keys.ACT.restart) { S.replayPaused = k.paused; seekTo(0); replayControl({ paused: false }); }
+  else if (k.act === keys.ACT.highlight) nextHighlight();
+  else if (k.act === keys.ACT.jump) seekTo(keys.jump(S.tick, k.seek * 30, S.replayTicks));
+  else if (k.act === keys.ACT.skip) killcam.skip = true;
+  else if (k.act === keys.ACT.stats) killcam.statsOpen = k.statsOpen;
+  else if (k.act === keys.ACT.take) S.takePending = true;
+  else if (k.act === keys.ACT.mouse) {
+    S.mouseMode = k.mouseMode;
+    if (S.mouseMode === 0) { control.face(); takeLock(); } else releaseLock();
+  } else if (k.act === keys.ACT.talk) S.talkOpen = k.talkOpen;
+  if (replay) {
     if (!first) return;
-    if (code === "ArrowLeft" || code === "KeyA") S.watchStep = -1;
-    else if (code === "ArrowRight" || code === "KeyD") S.watchStep = 1;
-    else if (code === "Space") { S.replayPaused = !S.replayPaused; replayControl({ paused: S.replayPaused }); }
-    else if (code === "ArrowUp" || code === "KeyW" || code === "ArrowDown" || code === "KeyS") {
-      S.speedStep = Math.max(-1, Math.min(2, S.speedStep + (code === "ArrowUp" || code === "KeyW" ? 1 : -1)));
-      S.speed = SPEEDS[S.speedStep + 1]; replayControl({ speed: S.speed });
-    } else if (code === "KeyR") { S.replayPaused = false; seekTo(0); replayControl({ paused: false }); }
-    else if (code === "KeyH") nextHighlight();
-    else if (code === "Comma") seekTo(S.tick - 300);
-    else if (code === "Period") seekTo(S.tick + 300);
-    else if (code === "PageUp") seekTo(S.tick - 1800);
-    else if (code === "PageDown") seekTo(S.tick + 1800);
-    else if (code === "KeyC") S.cameraIndex = (S.cameraIndex + 1) % 5;
+    if (code === "KeyC") S.cameraIndex = (S.cameraIndex + 1) % 5;   // the page's own camera key
     if (S.watchStep && S.current) {   // paused or not: move the camera now
       selectWatch(S.current);
       setSlot(S.current, S.watchSeat);
@@ -1091,22 +1084,8 @@ window.addEventListener("keydown", (e) => {
     }
     return;
   }
-  if (killcam.active && code === "Space") { if (first) killcam.skip = true; return; }
-  if (code === "Tab") { if (first) killcam.toggleStats(); return; }
-  if (S.watching && ["ArrowLeft", "ArrowRight", "KeyA", "KeyD", "Space"].includes(code)) {
-    if (first) { if (code === "Space") S.takePending = true; else S.watchStep = code === "ArrowLeft" || code === "KeyA" ? -1 : 1; }
-    return;
-  }
-  if (first && (code === "Backquote" || code === "KeyM")) {
-    S.mouseMode = code === "Backquote" ? (S.mouseMode + 1) % 3 : S.mouseMode === 0 ? 1 : 0;
-    if (S.mouseMode === 0) { control.face(); takeLock(); } else releaseLock();
-    return;
-  }
+  if (k.route === 0) return;
   if (code === "KeyC" && first) { S.cameraIndex = (S.cameraIndex + 1) % 5; return; }   // the page's own camera key
-  if (code === "KeyE" && (S.talkNear >= 0 || S.talkOpen >= 0)) {
-    if (first) S.talkOpen = S.talkOpen >= 0 ? -1 : S.talkNear;
-    return;
-  }
   const vk = VK[code];
   if (vk !== undefined) control.keyEvent(vk, true);
 });
@@ -1115,10 +1094,7 @@ window.addEventListener("keyup", (e) => {
   if (vk !== undefined && control) control.keyEvent(vk, false);
 });
 let timelineDrag = false, lastScrub = 0;
-function timelineAt(x) {
-  const done = Math.min(1, Math.max(0, (x - TIMELINE.left) / (TIMELINE.right - TIMELINE.left)));
-  seekTo(done * S.replayTicks);
-}
+function timelineAt(x) { seekTo(keys.timelineTime(x, S.replayTicks)); }   // r229: the module chads-keys' rule
 titleCanvas.addEventListener("mousedown", (e) => {
   if (S.phase !== "title") return;
   const closed = title.closing, [x, y] = canvasPoint(e, titleCanvas);
@@ -1130,15 +1106,16 @@ titleCanvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("mousedown", (e) => {
   if (S.phase !== "playing") return;
   const [x, y] = canvasPoint(e);
-  if (S.paused) return;
-  if (S.mode === "replay") {
-    if (e.button === 0 && y >= TIMELINE.top - 10 && y <= TIMELINE.low + 10 && x >= TIMELINE.left - 8 && x <= TIMELINE.right + 8) {
-      timelineDrag = true; timelineAt(x);
-    }
-    return;
-  }
   if (e.button === 0) {
-    if (killcam.active) { killcam.skip = true; return; }
+    // r229: what the left button does first (nothing under the menu, a replay's timeline and
+    // nothing else, a kill cam's skip) is the Mosaic module chads-keys' answer (game/keys.js).
+    const p = keys.press((S.paused ? keys.MENU : 0) | (S.mode === "replay" ? keys.REPLAY : 0) | (killcam.active ? keys.KILLCAM : 0),
+                         x, y, S.replayTicks);
+    if (p.what === keys.PRESS.timeline) { timelineDrag = true; seekTo(p.time); }
+    else if (p.what === keys.PRESS.skip) killcam.skip = true;
+    if (p.what !== keys.PRESS.host) return;
+  } else if (S.paused || S.mode === "replay") return;   // the other buttons do nothing there
+  if (e.button === 0) {
     if (S.mouseMode === 0 && !S.locked && !S.watching) { takeLock(); return; }   // the first click captures
     if (S.mouseMode === 2 && y < 40) return;          // the native header drags the window
     S.leftDown = true; S.dragDistance = 0; S.lastX = e.clientX; S.lastY = e.clientY;

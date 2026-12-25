@@ -7,7 +7,7 @@
  "memoryBytes": 8,
  "functions": 2,
  "nan": "x64",
- "target": "mosaic.sh2.wasm.f64.w4.local-candidate",
+ "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
  "js_sha256": "d4db5c11b78c19a7842effb697144ba472013e04ccfce2b8f28f03486b6c1aff",
  "js_bytes": 812,
  "name": "arena-input",

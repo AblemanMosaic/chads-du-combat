@@ -7,12 +7,12 @@
  "memoryBytes": 26584,
  "functions": 66,
  "nan": "x64",
- "target": "mosaic.sh2.wasm.f64.r004.local-candidate",
- "js_sha256": "0a13e43bde45e5f714b40bbaaa7cd521a920b4b058e0c23f372ea803facb8947",
- "js_bytes": 35266,
+ "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
+ "js_sha256": "35f6640f68bb94303b5ea22d06be789b9d5942213833eec114c4e5e6f5f4997f",
+ "js_bytes": 35322,
  "name": "chads-title",
- "wasm_sha256": "0a13e43bde45e5f714b40bbaaa7cd521a920b4b058e0c23f372ea803facb8947",
- "hlir_sha256": "c21b5ff351015bc815c68aa5ef57ca82e84445b96f938b7e447c67fc8c5c67e7",
+ "wasm_sha256": "35f6640f68bb94303b5ea22d06be789b9d5942213833eec114c4e5e6f5f4997f",
+ "hlir_sha256": "4afb722c6d19228e6f9b5033490901efa05ceb91741b2b20114c68f64c34a758",
  "effects": "platform",
  "equal_to_r004_js_target": true
 }

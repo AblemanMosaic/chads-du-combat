@@ -7,7 +7,7 @@
  "memoryBytes": 8231712,
  "functions": 124,
  "nan": "x64",
- "target": "mosaic.sh2.wasm.f64.w4.local-candidate",
+ "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
  "js_sha256": "924236717d4beb7e820d7f63518ac506f7a2428045f21fc2a16672807edcaca3",
  "js_bytes": 103323,
  "name": "world-motion",

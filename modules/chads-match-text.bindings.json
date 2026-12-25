@@ -1,9 +1,9 @@
 {
  "schema": "mosaic.bindings.v1",
  "section": "mosaic.bindings",
- "sha256": "23cf8c22f526bd0938cf912220042c2b82f53aee903454fc4d4e186717cdb8cf",
+ "sha256": "4691a6b2ba46a07b7b38f43bd2f78826e115f2713ff974c7eb082214b08c2267",
  "sha256_of": "the section payload bytes",
- "payload_bytes": 39,
+ "payload_bytes": 101,
  "import_namespace": "mosaic_platform",
  "version": 1,
  "effects": "platform",
@@ -24,6 +24,52 @@
    },
    "writes": null,
    "signature": "sink(u64,u64) reads"
+  },
+  {
+   "name": "hud_fill",
+   "class": "sink",
+   "params": [
+    "u64",
+    "u64",
+    "u64",
+    "u64",
+    "u64"
+   ],
+   "returns": null,
+   "reads": null,
+   "writes": null,
+   "signature": "sink(u64,u64,u64,u64,u64)"
+  },
+  {
+   "name": "hud_text",
+   "class": "sink",
+   "params": [
+    "u64",
+    "u64",
+    "u64",
+    "u64",
+    "u64"
+   ],
+   "returns": null,
+   "reads": {
+    "name": "tx_buf",
+    "offset": 1848,
+    "bytes": 4096,
+    "stride": 8
+   },
+   "writes": null,
+   "signature": "sink(u64,u64,u64,u64,u64) reads"
+  },
+  {
+   "name": "hud_room",
+   "class": "source",
+   "params": [
+    "u64"
+   ],
+   "returns": "u64",
+   "reads": null,
+   "writes": null,
+   "signature": "source(u64) -> u64"
   }
  ],
  "data": [

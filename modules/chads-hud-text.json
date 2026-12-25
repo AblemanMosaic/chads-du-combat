@@ -7,7 +7,7 @@
  "memoryBytes": 48672,
  "functions": 30,
  "nan": "x64",
- "target": "mosaic.sh2.wasm.f64.r004.local-candidate",
+ "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
  "js_sha256": "25007b64247bd42bd6ca707ebb1f2cb5e4ec3c11faab7173eab034225354cc8b",
  "js_bytes": 14421,
  "name": "chads-hud-text",

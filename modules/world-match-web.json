@@ -7,7 +7,7 @@
  "memoryBytes": 13927672,
  "functions": 349,
  "nan": "x64",
- "target": "mosaic.sh2.wasm.f64.w4.local-candidate",
+ "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
  "js_sha256": "814318ff478d8da5622549f97646b5dcdbb6f60f83a5e87dd3f2b6b1efa07dfd",
  "js_bytes": 344840,
  "name": "world-match-web",

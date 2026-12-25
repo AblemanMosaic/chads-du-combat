@@ -7,7 +7,7 @@
  "memoryBytes": 30648,
  "functions": 178,
  "nan": "x64",
- "target": "mosaic.sh2.wasm.f64.r004.local-candidate",
+ "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
  "js_sha256": "f4ae8ecad7e6b591ab8ac72fbe94911f54921c4d41bdf8b68fd2ee9e6067b025",
  "js_bytes": 36030,
  "name": "chads-ui-text",

@@ -7,7 +7,7 @@
  "memoryBytes": 161752,
  "functions": 18,
  "nan": "x64",
- "target": "mosaic.sh2.wasm.f64.w4.local-candidate",
+ "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
  "js_sha256": "62379637a089f4ae7c6c9cded6eeea112f880b1885050827b6cd3930ccf9b57b",
  "js_bytes": 18883,
  "name": "chads-synth",

@@ -1,0 +1,16 @@
+{
+ "inputCap": 1328,
+ "outputCap": 80,
+ "outputBase": 1328,
+ "arenaBase": 1408,
+ "fuel": "40000",
+ "memoryBytes": 1408,
+ "functions": 14,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
+ "js_sha256": "705929881f982d906e3503162052c63226d23f3958e39bd0987d28b45df9ee1e",
+ "js_bytes": 10532,
+ "name": "chads-keys",
+ "wasm_sha256": "705929881f982d906e3503162052c63226d23f3958e39bd0987d28b45df9ee1e",
+ "hlir_sha256": "b61a84218f789f9682391e0954cd59190ce9fe6cb14b6a9f85981b85140867fe"
+}

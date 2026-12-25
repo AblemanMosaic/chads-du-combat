@@ -9,6 +9,7 @@
 
 import { MosaicInstance, Words } from "./mosaic.js";
 import { FRAME_BYTES, PLAYERS } from "./world.js";
+import * as seats from "./seats.js";
 
 const P = 0x100000001b3n, M = (1n << 64n) - 1n;
 export const FNV0 = 0xcbf29ce484222325n;
@@ -184,19 +185,16 @@ export class MatchEngine {
     const plan = [];
     if (controls && !this.isBot(this.local)) { w.w(63).w(this.local).bytes(controls); plan.push(63); }
     if (request >= 0) this.request = request;
-    // battle_step (arena-net-native.cpp): settle the player's seat.
-    if (!this.isBot(this.local)) {
-      this.request = -1;
-      // Local practice (cfg.practice) is not a Bot Battle: the player respawns, no bot drives.
-      if (!this.cfg.practice && !this.isAlive(this.local)) { w.w(82).w(this.local); plan.push(82); this.bots |= 1 << this.local; }
-    } else if (this.request >= 0 && this.request < PLAYERS) {
-      const seat = this.request;
-      this.request = -1;
-      const takeable = seat === this.local || (this.isBot(seat));
-      if (takeable) {
-        if (!this.isAlive(seat)) this.request = seat;       // r202: kept until the body is back
-        else { w.w(80).w(seat); plan.push(80); this.bots &= ~(1 << seat); this.local = seat; }
-      }
+    // battle_step (arena-net-native.cpp): settle the player's seat. r227: the rule is the Mosaic
+    // module chads-seats (engine/seats.js), the one the Windows host runs.
+    // Local practice (cfg.practice) is not a Bot Battle: the player respawns, no bot drives.
+    if (this.cfg.practice && !this.isBot(this.local)) this.request = -1;
+    else {
+      const from = this.local, wanted = this.request;
+      const r = seats.settle((1 << from) >>> 0, this.bots, this.alive, from, wanted >= 0 && wanted < PLAYERS ? wanted : PLAYERS);
+      if (r.act === 1) { w.w(82).w(from); plan.push(82); this.bots |= 1 << from; }
+      if (r.act === 2) { w.w(80).w(r.seat); plan.push(80); this.bots &= ~(1 << r.seat); }
+      this.local = r.seat; this.request = r.keep < PLAYERS ? r.keep : -1;
     }
     w.w(76).w(65).w(78).w(81).w(66).w(67).w(200).w(70);
     const out = this.must(w.view8().slice());

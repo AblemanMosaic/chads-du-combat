@@ -18,6 +18,7 @@ import { LanHostEngine } from "../engine/lan-host.js";
 import { MosaicInstance } from "../engine/mosaic.js";
 import { worldRecords, wireSnapshot } from "../engine/world.js";
 import { undelta, snapshotOf, parseControls } from "../engine/wire.js";
+import * as session from "../engine/session.js";
 import { ReplayScan, snapOf } from "./stats.js";
 
 let modules = null, records = null;
@@ -48,14 +49,11 @@ function snapshotMessage(extra = {}) {
 }
 
 // --- LAN host: the joining players (arena_host_tick's accept, read and deadline rules) ---------
+// r228: what a line's seat request does, when a silent player is held still or dropped and the
+// still controls are the Mosaic module chads-session (engine/session.js), the one the Windows
+// host runs; this file carries its answers out.
 let peerQueue = [];                       // {join | drop | line, id} in arrival order
 const peerLinks = new Map();              // id -> {deadline, last (64 bytes), lastRecorded, seatPress, travelPress}
-function still(last) {                    // a quiet player's controls: facing as they last did
-  const b = new Uint8Array(64), v = new DataView(b.buffer), l = new DataView(last.buffer, last.byteOffset, 64);
-  v.setFloat64(8, l.getFloat64(8, true), true); v.setFloat64(16, l.getFloat64(16, true), true);
-  v.setInt32(40, -1, true); v.setInt32(56, -1, true);
-  return b;
-}
 function peerControls(id, bytes, tick) {
   const link = peerLinks.get(id);
   if (!sameBytes(bytes, link.lastRecorded)) { events.push({ t: tick, p: id, c: bytes.slice() }); link.lastRecorded = bytes.slice(); }
@@ -82,23 +80,22 @@ function hostPeers(now) {
     } else if (m.line !== undefined) {
       const link = peerLinks.get(m.id);
       if (!link) continue;
-      const bytes = parseControls(m.line);
-      if (!bytes) { peerQueue.push({ drop: true, id: m.id }); post({ type: "peer-bad", id: m.id }); continue; }
+      const sent = parseControls(m.line);
+      if (!sent) { peerQueue.push({ drop: true, id: m.id }); post({ type: "peer-bad", id: m.id }); continue; }
       // take_seat_request: 16 + a seat asks for that bot's seat; the match sees the press it saw.
-      const v = new DataView(bytes.buffer);
-      const to = v.getInt32(56, true), press = v.getUint32(60, true);
-      if (to >= 16) {
-        if (press > link.seatPress) { link.seatPress = press; events.push({ t: tick, p: m.id, r: to - 16 }); engine.requestSeat(m.id, to - 16); }
-        v.setInt32(56, -1, true); v.setUint32(60, link.travelPress, true);
-      } else link.travelPress = Math.max(link.travelPress, press);
+      const r = session.line(link.seatPress, link.travelPress, sent);
+      link.seatPress = r.seatPress; link.travelPress = r.travelPress;
+      if (r.asked) { events.push({ t: tick, p: m.id, r: r.seat }); engine.requestSeat(m.id, r.seat); }
+      const bytes = r.controls;
       link.last = bytes; link.deadline = now;
       peerControls(m.id, bytes, tick);
     }
   }
   for (const [id, link] of peerLinks) {
-    if (now - link.deadline > 8000) {                 // 8 s without a word: dropped
+    const quiet = session.quiet(now - link.deadline, link.last);
+    if (quiet.act === 2) {                            // 8 s without a word: dropped
       peerLinks.delete(id); events.push({ t: tick, d: id }); engine.drop(id); post({ type: "peer-timeout", id });
-    } else if (now - link.deadline > 350) peerControls(id, still(link.last), tick);
+    } else if (quiet.act === 1) peerControls(id, quiet.still, tick);   // 0.35 s: held still, facing as they last did
   }
 }
 

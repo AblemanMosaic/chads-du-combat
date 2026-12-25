@@ -7,7 +7,7 @@
  "memoryBytes": 30728,
  "functions": 15,
  "nan": "x64",
- "target": "mosaic.sh2.wasm.f64.w4.local-candidate",
+ "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
  "js_sha256": "8680f256d1a3508a8d6a8ce5eacd04df5abc0e3d93952c4a75e4c7612c21fbf3",
  "js_bytes": 6745,
  "name": "chads-smooth",

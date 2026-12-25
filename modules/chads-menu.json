@@ -7,7 +7,7 @@
  "memoryBytes": 23424,
  "functions": 43,
  "nan": "x64",
- "target": "mosaic.sh2.wasm.f64.r004.local-candidate",
+ "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
  "js_sha256": "0ef73f323c37f8def60ded7ea19f9c47136ccac8e93aae19dda037184b777e0f",
  "js_bytes": 19334,
  "name": "chads-menu",

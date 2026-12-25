@@ -1,0 +1,16 @@
+{
+ "inputCap": 56,
+ "outputCap": 24,
+ "outputBase": 56,
+ "arenaBase": 80,
+ "fuel": "40000",
+ "memoryBytes": 80,
+ "functions": 3,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
+ "js_sha256": "24f8c579e3161eebbfe87d37695b0c4c9591ce2c11cba61ca933ef5b81297b8d",
+ "js_bytes": 3069,
+ "name": "chads-seats",
+ "wasm_sha256": "24f8c579e3161eebbfe87d37695b0c4c9591ce2c11cba61ca933ef5b81297b8d",
+ "hlir_sha256": "d3530e717431d6752eec93c38a61145341a59699cac4faa5a1a006a1c62d26e2"
+}

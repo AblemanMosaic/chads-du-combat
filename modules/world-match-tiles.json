@@ -7,7 +7,7 @@
  "memoryBytes": 23319608,
  "functions": 126,
  "nan": "x64",
- "target": "mosaic.sh2.wasm.f64.w4.local-candidate",
+ "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
  "js_sha256": "fc583a5ec54fb015dc65cf22bc998ff7bf5df5f2c407a6384862bdaf56290330",
  "js_bytes": 105270,
  "name": "world-match-tiles",

@@ -16,6 +16,7 @@
 // worker, so that the worker's first message cannot arrive before its handler is set.
 import { WIRE_BYTES, PLAYERS } from "./world.js";
 import { MosaicInstance } from "./mosaic.js";
+import * as session from "./session.js";
 
 export const PROTOCOL = "cgpn-ffa-13";
 export const MARK = 0xC7, FRAME_SNAPSHOT = 1, FRAME_NOTICE = 2, FRAME_REPLAY = 3;
@@ -170,10 +171,8 @@ export function controlPacket(c) {
   const steer = v.getInt32(36, true), weapon = v.getInt32(40, true);
   const use = v.getUint32(44, true), reload = v.getUint32(48, true), press = v.getUint32(52, true);
   const travelTo = v.getInt32(56, true), travelPress = v.getUint32(60, true);
-  if (ints.some((x) => x < -1 || x > 1) || !Number.isFinite(yaw) || yaw < -PI || yaw > PI || !Number.isFinite(pitch)
-      || pitch < -PITCH || pitch > PITCH || fire > 1 || sprint > 1 || jump > 1 || steer < -1 || steer > 1 || weapon < -1 || weapon > 4
-      || travelTo < -1 || travelTo > 16 + PLAYERS - 1 || (travelTo > 3 && travelTo < 16)
-      || use >= 0x80000000 || reload >= 0x80000000 || press >= 0x80000000 || travelPress >= 0x80000000) return null;
+  // r228: whether the record may be sent is the Mosaic module chads-session (engine/session.js).
+  if (!session.sendable(new Uint8Array(c.buffer, c.byteOffset, 64))) return null;
   const real = (x) => (Object.is(x, -0) ? "-0" : String(x));
   return `{"protocol":"${PROTOCOL}","input":[${ints[0]},${ints[1]},${real(yaw)},${real(pitch)},${fire ? "true" : "false"},${sprint ? "true" : "false"},${jump ? "true" : "false"},${steer},${weapon},${use},${reload},${press},${travelTo},${travelPress}]}\n`;
 }

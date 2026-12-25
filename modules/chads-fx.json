@@ -7,7 +7,7 @@
  "memoryBytes": 235328,
  "functions": 37,
  "nan": "x64",
- "target": "mosaic.sh2.wasm.f64.w4.local-candidate",
+ "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
  "js_sha256": "f58a46c6114a8b33595b1484dc162e3f4f80d8129ff53f996f67b0df48e00607",
  "js_bytes": 32558,
  "name": "chads-fx",

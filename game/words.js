@@ -4,6 +4,10 @@
 // a declared platform binding). It hands each line to this file's one platform function, say(slot,
 // bytes), through its generated binding layer. This file packs the numbers in and collects the
 // lines; it makes no words. The JavaScript it replaces is tools/reference/match_text_r218.js.
+// r228: the module also places and draws the match loop's own HUD additions (the goal banner, the
+// stats panel, the replay's timeline) through hud_fill, hud_text and hud_room; this file passes the
+// numbers and carries the calls out on the HUD it was given. The JavaScript that drew them is
+// tools/reference/overlay_r227.js.
 import { MosaicInstance } from "../engine/mosaic.js";
 import { instantiate } from "../engine/chads-match-text.bindings.js";
 import { shipped } from "./shipped.js";
@@ -11,11 +15,22 @@ import { shipped } from "./shipped.js";
 const files = await shipped("chads-match-text");
 const fromUtf8 = new TextDecoder(), utf8 = new TextEncoder(), line = new Uint8Array(512);
 let said = [];
+let canvas = null;                                     // the HUD a drawing run draws into
 const platform = instantiate(files.module, {
   say: (slot, bytes, cells) => {                       // cells: tx_buf, one byte in each 8-byte record
     for (let k = 0; k < bytes; ++k) line[k] = cells[8 * k];
     said.push([slot, fromUtf8.decode(line.subarray(0, bytes))]);
   },
+  // paint = colour + 16777216 * opacity
+  hud_fill: (x, y, right, low, paint) => { if (canvas) canvas.fill(x, y, right, low, paint % 16777216, Math.floor(paint / 16777216)); },
+  // look = colour + 33554432 * alignment + 4294967296 * the text's bytes
+  hud_text: (x, y, right, low, look, cells) => {
+    if (!canvas) return;
+    const bytes = Math.floor(look / 4294967296), low32 = look % 4294967296;
+    for (let k = 0; k < bytes; ++k) line[k] = cells[8 * k];
+    canvas.text(fromUtf8.decode(line.subarray(0, bytes)), x, y, right, low, low32 % 16777216, Math.floor(low32 / 33554432) % 4, 0);
+  },
+  hud_room: () => 1,                                   // the page's HUD has no fixed room to run out of
 }, { reads: "view" });
 const body = new MosaicInstance(files.module, files.meta, platform.exports);
 export const wordStats = { runs: 0, refused: 0 };
@@ -65,4 +80,50 @@ export function panelWords(titleWins, mode, winner, bots, rows) {
     else if (slot < 8) out.heads[slot - 1] = text; else out.rows[(slot - 16) >> 3][(slot - 16) & 7] = text;
   }
   return out;
+}
+
+// ---- r228: drawn by the module -------------------------------------------------------------
+// One drawing run into `hud` (fill and text as game/hud.js has them); false when the body refused
+// (then nothing was drawn: a refusal comes before the first call).
+function draw(hud, op, values, extra = null, extraAt = 0) {
+  canvas = hud;
+  const before = wordStats.refused;
+  try { run(op, values, extra, extraAt); } finally { canvas = null; }
+  return wordStats.refused === before;
+}
+// The goal banner with words of the module's own: a highlight, the replay, a watched bot, or no
+// highlights (the arguments of the four banner functions above).
+function goal(hud, kind, a, b, seconds, total, seat, mode, bots, label = "") {
+  let text = utf8.encode(label);
+  if (text.length > 256) { let end = 256; while (end > 0 && (text[end] & 0xC0) === 0x80) --end; text = text.subarray(0, end); }
+  return draw(hud, 6, [BigInt(kind), a, b, seconds, total, seat, mode, mask(bots), BigInt(text.length)], text, 128);
+}
+export const drawHighlightBanner = (hud, number, count, label, seconds, total) => goal(hud, 1, number, count, seconds, total, 0, 0, 0, label);
+export const drawReplayBanner = (hud, seconds, total, state, seat, mode, bots) => goal(hud, 2, state, 0, seconds, total, seat, mode, bots);
+export const drawWatchingBanner = (hud, seat, mode, taking) => goal(hud, 3, taking ? 1 : 0, 0, 0, 0, seat, mode, 0);
+export const drawNoHighlights = (hud) => goal(hud, 4, 0, 0, 0, 0, 0, 0, 0);
+// The goal banner with a line made elsewhere (the kill cam's, kept from when its kill was seen).
+// No words: nothing drawn. The module's text room is 512 bytes: a longer line (the game makes
+// none) is drawn here as it always was.
+export function drawGoalText(hud, text) {
+  if (!text) return true;
+  const bytes = utf8.encode(text);
+  if (bytes.length > 512) { hud.fill(330, 58, 870, 88, 0x0A1116, 220); hud.text(text, 338, 60, 862, 86, 0xFFD36B, 1, 0); return true; }
+  return draw(hud, 6, [0n, 0, 0, 0, 0, 0, 0, 0n, BigInt(bytes.length)], bytes, 128);
+}
+// The stats panel: the arguments of panelWords and the player's own seat (its row is highlighted).
+export function drawPanel(hud, titleWins, mode, winner, bots, self, rows) {
+  const values = [titleWins ? 1n : 0n, mode, winner, mask(bots), BigInt(rows.length), self];
+  for (const row of rows) values.push(...row);
+  return draw(hud, 7, values);
+}
+// The replay's timeline: the bar at `played` of `total` seconds and a mark at each of `starts`
+// (seconds). The module takes 171 marks a run: more go in further runs, in order.
+export function drawTimeline(hud, played, total, starts) {
+  let ok = true;
+  for (let from = 0; from === 0 || from < starts.length; from += 160) {
+    const part = starts.slice(from, from + 160);
+    ok = draw(hud, 8, [from === 0 ? 1n : 0n, played, total, BigInt(part.length), ...part]) && ok;
+  }
+  return ok;
 }

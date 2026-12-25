@@ -7,7 +7,7 @@
  "memoryBytes": 208,
  "functions": 8,
  "nan": "x64",
- "target": "mosaic.sh2.wasm.f64.w4.local-candidate",
+ "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
  "js_sha256": "e86b0ac2aa6ffde8d7abf32491d97cf8a7a8c009c92ee3276dfbc3917f84ef06",
  "js_bytes": 4265,
  "name": "chads-predict",

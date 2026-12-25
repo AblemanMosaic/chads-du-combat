@@ -11,10 +11,13 @@
 //     dead player's seat goes to a bot and they watch; a watching player's request moves them into
 //     the living bot body they asked for (kept while that body waits to respawn); the connection
 //     moves with its player.
+// r227: which seat and which command is the Mosaic module chads-seats (engine/seats.js), the one
+// the Windows host runs; this file carries its answers out.
 // Peers are named by an id (the order they joined); everything that changes the match is an input
 // (a join, a drop, controls, a seat request) so the host's replay re-makes the same match.
 import { MatchEngine } from "./engine.js";
 import { PLAYERS } from "./world.js";
+import * as seats from "./seats.js";
 
 const one = (...words) => { const b = new Uint8Array(8 * words.length), v = new DataView(b.buffer); words.forEach((x, i) => v.setBigUint64(8 * i, BigInt(x), true)); return b; };
 
@@ -29,16 +32,11 @@ export class LanHostEngine extends MatchEngine {
     for (const p of this.peers.values()) if (p.seat === slot) return true;
     return false;
   }
-  // takeover_seat: a bot's seat on the side with fewer people (then the lowest), or PLAYERS.
-  takeoverSeat() {
-    let best = PLAYERS, bestHumans = PLAYERS;
-    for (let slot = 0; slot < PLAYERS; ++slot) {
-      if (this.human(slot) || !this.isBot(slot)) continue;
-      let humans = 0;
-      for (let other = 0; other < PLAYERS; ++other) if (this.human(other) && (other % 4 < 2) === (slot % 4 < 2)) ++humans;
-      if (humans < bestHumans) { best = slot; bestHumans = humans; }
-    }
-    return best;
+  // The seats people hold, as a bit mask.
+  humans() {
+    let mask = 1 << this.local;
+    for (const p of this.peers.values()) mask |= 1 << p.seat;
+    return mask >>> 0;
   }
   status(out, label) {
     const s = new DataView(out.buffer, out.byteOffset, out.length).getBigUint64(0, true);
@@ -46,11 +44,7 @@ export class LanHostEngine extends MatchEngine {
   }
   // The accept loop: the seat the peer got, or -1 when the match is full.
   join(id, yawOut) {
-    let slot = PLAYERS;
-    for (let candidate = 0; candidate < PLAYERS; ++candidate)
-      if (!this.human(candidate) && !(this.battle && this.isBot(candidate))) { slot = candidate; break; }
-    let takeover = false;
-    if (slot === PLAYERS && this.battle) { slot = this.takeoverSeat(); takeover = slot < PLAYERS; }
+    const { seat: slot, takeover } = seats.join(this.battle, this.humans(), this.bots, this.battle ? this.bots : 0);
     if (slot === PLAYERS) return -1;
     if (takeover) { this.status(this.must(one(80, slot)), `release ${slot}`); this.bots &= ~(1 << slot); }
     else this.status(this.must(one(61, slot)), `enter ${slot}`);
@@ -63,10 +57,10 @@ export class LanHostEngine extends MatchEngine {
     const p = this.peers.get(id);
     if (!p) return;
     this.peers.delete(id);
-    if (this.battle) {
-      if (this.isBot(p.seat)) return;
-      this.status(this.must(one(82, p.seat)), `drive ${p.seat}`); this.bots |= 1 << p.seat;
-    } else this.status(this.must(one(62, p.seat)), `leave ${p.seat}`);
+    const act = seats.leave(this.battle, this.bots, p.seat);
+    if (act === 0) return;
+    if (act === 1) { this.status(this.must(one(82, p.seat)), `drive ${p.seat}`); this.bots |= 1 << p.seat; }
+    else this.status(this.must(one(62, p.seat)), `leave ${p.seat}`);
     this.read();
   }
   setControls(id, controls) { const p = this.peers.get(id); if (p) p.controls = controls; }
@@ -84,15 +78,10 @@ export class LanHostEngine extends MatchEngine {
     if (request >= 0) this.request = request;
     if (this.battle) {
       const settle = (slot, wanted) => {        // -> [seat owned after, request kept]
-        if (!this.isBot(slot)) {
-          if (!this.isAlive(slot)) { w.w(82).w(slot); plan.push(82); this.bots |= 1 << slot; }
-          return [slot, -1];
-        }
-        if (wanted < 0 || wanted >= PLAYERS) return [slot, -1];
-        if (wanted !== slot && (this.human(wanted) || !this.isBot(wanted))) return [slot, -1];
-        if (!this.isAlive(wanted)) return [slot, wanted];
-        w.w(80).w(wanted); plan.push(80); this.bots &= ~(1 << wanted);
-        return [wanted, -1];
+        const r = seats.settle(this.humans(), this.bots, this.alive, slot, wanted >= 0 && wanted < PLAYERS ? wanted : PLAYERS);
+        if (r.act === 1) { w.w(82).w(slot); plan.push(82); this.bots |= 1 << slot; }
+        if (r.act === 2) { w.w(80).w(r.seat); plan.push(80); this.bots &= ~(1 << r.seat); }
+        return [r.seat, r.keep < PLAYERS ? r.keep : -1];
       };
       [this.local, this.request] = settle(this.local, this.request);
       for (const p of bySeat) [p.seat, p.request] = settle(p.seat, p.request);

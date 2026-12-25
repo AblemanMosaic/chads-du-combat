@@ -7,7 +7,7 @@
  "memoryBytes": 2435520,
  "functions": 37,
  "nan": "x64",
- "target": "mosaic.sh2.wasm.f64.w4.local-candidate",
+ "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
  "js_sha256": "8e5bbc57eac17cc99e7bf02b373e07d25d700eada9ed5bf7f6a1b71dedbde161",
  "js_bytes": 29225,
  "name": "chads-wire",
