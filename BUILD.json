@@ -1,8 +1,8 @@
 {
  "schema": "chads.web-game.build.v1",
  "build": {
-  "id": "3a813ce0",
-  "label": "r225"
+  "id": "7ba60da8",
+  "label": "r226"
  },
  "license": "All rights reserved (LICENSE.txt)",
  "local_only": true,
@@ -169,8 +169,18 @@
   "native_jpeg_bytes_mean": 45715,
   "web_jpeg_bytes_mean": 24573
  },
- "total_bytes": 50356347,
+ "total_bytes": 50474257,
  "files": [
+  {
+   "file": "assets/ableman-mosaic-sun-320.png",
+   "bytes": 101932,
+   "sha256": "9d8ebf682a154aa4f9e6c94e1311491c41cc23249f04a82565aedea95075bfe1"
+  },
+  {
+   "file": "assets/ableman-mosaic-sun-64.png",
+   "bytes": 10072,
+   "sha256": "b550b84cc7f4988ee390043a23a243f451fc7d9e56225f76a358b36a2e58c7a4"
+  },
   {
    "file": "assets/arena-cast.pack",
    "bytes": 11377856,
@@ -337,6 +347,11 @@
    "sha256": "35235d14d69258a3b1556b29494bdc362814d3e50010798a04ff9c4b3dc960ce"
   },
   {
+   "file": "game/chrome.js",
+   "bytes": 1112,
+   "sha256": "701bc3d03fc1efccce01fff46013ed581c291f073eb048f186720e2a24fe0d66"
+  },
+  {
    "file": "game/contacts.js",
    "bytes": 1328,
    "sha256": "d34df0f665d0b271f4d51fa46f7c9afbab55263e099ad001a26e74cee5f24d93"
@@ -473,8 +488,8 @@
   },
   {
    "file": "index.html",
-   "bytes": 8200,
-   "sha256": "c6d220531a50bed53526efa0b21a48f7e189bcb7ce06e806c6fe075d501c6806"
+   "bytes": 12994,
+   "sha256": "e198159b7f0686babe2de2b0fecdbb24d844976b3347db04c96fd7afd4391758"
   },
   {
    "file": "LICENSE.txt",

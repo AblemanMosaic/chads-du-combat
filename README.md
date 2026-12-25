@@ -9,7 +9,7 @@ Mosaic modules compiled to WebAssembly by the Mosaic compiler (`BUILD.json` list
 with its sha256). Pages linked from the game's header show the bot brain compiling in the browser,
 a compiler check and a determinism proof against the Windows build.
 
-- **Controls:** shown under the game. Esc opens the menu; Tab shows match stats.
+- **Controls:** press "How to play" in the header. Esc opens the menu; Tab shows match stats.
 - **Multiplayer:** Multiplayer → Host Game makes an invite for each player. Press Copy link and
   send it by any chat or mail; the player opens it, then sends their answer link back, and the host
   opens that in the hosting browser. This works over the internet or on one network, with no
