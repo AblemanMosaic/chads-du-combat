@@ -1,0 +1,18 @@
+{
+ "inputCap": 43368,
+ "outputCap": 8,
+ "outputBase": 43368,
+ "arenaBase": 43376,
+ "fuel": "2000000",
+ "memoryBytes": 48672,
+ "functions": 30,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.r004.local-candidate",
+ "js_sha256": "25007b64247bd42bd6ca707ebb1f2cb5e4ec3c11faab7173eab034225354cc8b",
+ "js_bytes": 14421,
+ "name": "chads-hud-text",
+ "wasm_sha256": "25007b64247bd42bd6ca707ebb1f2cb5e4ec3c11faab7173eab034225354cc8b",
+ "hlir_sha256": "53da25fb6542c7a0de78ad3b65e880519547aac8718a126aa379da13366d386f",
+ "effects": "platform",
+ "equal_to_r004_js_target": true
+}

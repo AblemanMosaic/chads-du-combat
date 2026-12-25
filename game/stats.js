@@ -1,22 +1,61 @@
-// r201: who killed whom, the match's numbers and its best moments, read from snapshots alone:
-// chads-match-stats.h in JS, rule for rule (checked against the native tracker's own output on a
-// native recording by tools/check_match_stats.js).
+// r214: who killed whom, the match's numbers and its best moments, read from snapshots alone.
+// The rules are the sealed Mosaic module chads-stats (windows/arena-native/chads-stats.hlir:
+// chads-match-stats.h rule for rule; checked against the native tracker's own output on a native
+// recording by tools/check_match_stats.js, and against the r213 JavaScript by
+// tools/check_stats_module.mjs). This file only packs a tracker's numbers and two snapshots into
+// the module's input, runs it and puts the answer back into plain objects; it also builds the
+// highlight labels (r219: the words are the platform module chads-match-text's, game/words.js) and keeps a replay scan's rounds.
 //
-// A snapshot says who scored and who died, not who killed whom: with one scorer every death that
-// tick is theirs; with several, each death goes to the nearest scorer with kills still to give,
-// and the kill is marked shared. A death with no scorer is a suicide or a fall (killer -1).
-// The same tracker runs on the live stream (the kill cam and the match stats panel) and over a
-// replay (its highlights), so they always agree.
+// The module keeps no state: a Tracker's numbers live here, in its own fields, and go in and out
+// with every observe. So every Tracker (the live one, its copies, replay scans) shares the one
+// module instance, and copy() is a copy of plain data.
 import { PLAYERS, readPlayers, wireHeader } from "../engine/world.js";
+import { MosaicInstance } from "../engine/mosaic.js";
+import { shipped } from "./shipped.js";
+import { seatName, highlightLabel } from "./words.js";
+export { seatName };
 
 export const MODE_TEAMS = 1;
-// Weapon slots 0..4 as the HUD names them; 5 is a vehicle (run over or rammed).
+// Weapon slots 0..4 as the HUD names them; 5 is a vehicle (run over or rammed). The page's own
+// words come from chads-match-text now; these stay for the reference copies under tools/reference.
 export const WEAPON_NAMES = ["AR-15", "Laser Rifle", "Mace Rocket Launcher", "Frag Grenade", "Sniper Rifle", "Vehicle"];
 export const SHORT_WEAPONS = ["AR-15", "Laser", "Rocket", "Grenade", "Sniper", "Vehicle"];
 
-// std::lround (half away from zero).
+// std::lround (half away from zero), for the page's own labels.
 export const lround = (x) => (x < 0 ? -Math.round(-x) : Math.round(x));
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+// The module (game/shipped.js says how it is read on the page, in a worker and under Node).
+const body = await (async () => { const files = await shipped("chads-stats"); return new MosaicInstance(files.module, files.meta); })();
+// The module's layout (chads-stats.hlir's header).
+const ROW = 192, SNAP = 104, STATE_AT = 88, BEFORE_AT = 3928, NOW_AT = 6008, OBSERVE_BYTES = 8088;
+const PLAYERS_OUT = 56, KILLS_OUT = 3896, KILL = 48, HIGHLIGHT = 80, MAX_KILLS = 2048;
+const NUMBERS = ["kills", "deaths", "streak", "best_streak", "damage_taken", "firing_ticks", "jet_seconds", "longest_kill", "shots", "hits", "dealt"];
+const SNAP_NUMBERS = [["x", 8], ["z", 16], ["health", 24], ["kills", 32], ["deaths", 40], ["fuel", 56], ["weapon", 64], ["vehicle", 72], ["shots", 80], ["hits", 88], ["dealt", 96]];
+const word = (d, at, n) => { d.setUint32(at, n, true); d.setUint32(at + 4, 0, true); };
+function run(op, length) {
+  word(body.data, 0, op);
+  const r = body.runLength(length);
+  if (r.halt) { const e = new Error(`chads-stats halted ${r.halt}`); e.halt = r.halt; throw e; }
+  return body.outputBase;
+}
+function putSnap(d, at, players) {
+  for (let k = 0; k < PLAYERS; ++k, at += SNAP) {
+    const p = players[k];
+    if (!p.present) { body.bytes.fill(0, at, at + SNAP); continue; }
+    word(d, at, 1); word(d, at + 48, p.shot ? 1 : 0);
+    for (const [name, o] of SNAP_NUMBERS) d.setFloat64(at + o, p[name], true);
+  }
+}
+function putWeapons(d, at, p) {
+  for (let w = 0; w < 6; ++w) { d.setFloat64(at + 8 * w, p.weapon_kills[w], true); d.setFloat64(at + 48 + 8 * w, p.weapon_ticks[w], true); }
+}
+function derived(p, which) {
+  const d = body.data;
+  d.setFloat64(8, p.shots, true); d.setFloat64(16, p.hits, true);
+  putWeapons(d, 24, p);
+  return body.data.getFloat64(run(3, 120) + 8 * which, true);
+}
 
 // A wire snapshot (ArrayBuffer) as the plain numbers the tracker reads.
 export function snapOf(wire) {
@@ -32,14 +71,8 @@ class Player {
     this.weapon_kills = [0, 0, 0, 0, 0, 0]; this.weapon_ticks = [0, 0, 0, 0, 0, 0];
     this.shots = 0; this.hits = 0; this.dealt = 0;
   }
-  accuracy() { return this.shots ? lround(100 * this.hits / this.shots) : -1; }
-  favourite() {            // most kills with; with none, most time firing
-    let best = -1, most = 0;
-    for (let w = 0; w < 6; ++w) if (this.weapon_kills[w] > most) { most = this.weapon_kills[w]; best = w; }
-    if (best >= 0) return best;
-    for (let w = 0; w < 6; ++w) if (this.weapon_ticks[w] > most) { most = this.weapon_ticks[w]; best = w; }
-    return best;
-  }
+  accuracy() { return derived(this, 0); }
+  favourite() { return derived(this, 1); }            // most kills with; with none, most time firing
   copy() { const p = Object.assign(new Player(), this); p.weapon_kills = [...this.weapon_kills]; p.weapon_ticks = [...this.weapon_ticks]; return p; }
 }
 
@@ -68,127 +101,63 @@ export class Tracker {
   // One snapshot after another (before = the last one seen). Returns how many kills were added to
   // the end of kills. A new round starts the numbers again.
   observe(before, now, t, dt) {
-    if (!this.started || now.round !== this.round) {
-      this.reset(now.round);
-      this.started = true;
-      this.mode = now.mode; this.bots = now.bots;
-      for (let k = 0; k < PLAYERS; ++k) { this.players[k].seen = !!now.players[k].present; this.takeCounters(k, now.players[k]); }
-      return 0;
+    let d = body.data;
+    d.setFloat64(8, t, true); d.setFloat64(16, dt, true);
+    word(d, 24, this.started ? 1 : 0);
+    d.setFloat64(32, this.round, true); d.setFloat64(40, this.winner, true); d.setFloat64(48, this.winner_at, true);
+    d.setFloat64(56, now.round, true); d.setFloat64(64, now.mode, true); d.setFloat64(72, now.bots, true); d.setFloat64(80, now.winner, true);
+    for (let k = 0, at = STATE_AT; k < PLAYERS; ++k, at += ROW) {
+      const p = this.players[k];
+      word(d, at, p.seen ? 1 : 0);
+      for (let n = 0; n < NUMBERS.length; ++n) d.setFloat64(at + 8 + 8 * n, p[NUMBERS[n]], true);
+      putWeapons(d, at + 96, p);
     }
-    this.mode = now.mode; this.bots = now.bots;
-    if (now.winner >= 0 && this.winner < 0) { this.winner = now.winner; this.winner_at = t; }
-    const credit = new Array(PLAYERS).fill(0);
-    let scorers = 0;
-    for (let k = 0; k < PLAYERS; ++k) {
-      const a = before.players[k], b = now.players[k], p = this.players[k];
-      if (b.present) { p.seen = true; this.takeCounters(k, b); }
-      if (!a.present || !b.present) continue;
-      credit[k] = Math.max(0, b.kills - a.kills);
-      scorers += credit[k] > 0 ? 1 : 0;
-      if (b.deaths === a.deaths && b.health < a.health && a.health > 0) p.damage_taken += a.health - b.health;
-      else if (b.deaths > a.deaths && a.health > 0) p.damage_taken += a.health;
-      const held = b.vehicle >= 0 ? 5 : clamp(b.weapon, 0, 4);
-      if (b.shot && b.health > 0) { ++p.firing_ticks; ++p.weapon_ticks[held]; }
-      if (b.health > 0 && a.health > 0 && b.fuel < a.fuel - 1e-6) p.jet_seconds += dt;
+    putSnap(d, BEFORE_AT, before.players);
+    putSnap(d, NOW_AT, now.players);
+    const out = run(1, OBSERVE_BYTES);
+    d = body.data;
+    const added = d.getUint32(out, true);
+    if (d.getUint32(out + 8, true)) { this.players = Array.from({ length: PLAYERS }, () => new Player()); this.kills = []; }
+    this.started = true;
+    this.round = d.getFloat64(out + 16, true); this.mode = d.getFloat64(out + 24, true); this.bots = d.getFloat64(out + 32, true);
+    this.winner = d.getFloat64(out + 40, true); this.winner_at = d.getFloat64(out + 48, true);
+    for (let k = 0, at = out + PLAYERS_OUT; k < PLAYERS; ++k, at += ROW) {
+      const p = this.players[k];
+      p.seen = d.getUint32(at, true) !== 0;
+      for (let n = 0; n < NUMBERS.length; ++n) p[NUMBERS[n]] = d.getFloat64(at + 8 + 8 * n, true);
+      for (let w = 0; w < 6; ++w) { p.weapon_kills[w] = d.getFloat64(at + 96 + 8 * w, true); p.weapon_ticks[w] = d.getFloat64(at + 144 + 8 * w, true); }
     }
-    const addedBefore = this.kills.length;
-    for (let v = 0; v < PLAYERS; ++v) {
-      const was = before.players[v], is = now.players[v];
-      if (!was.present || !is.present || is.deaths <= was.deaths) continue;
-      const victim = this.players[v];
-      victim.deaths += is.deaths - was.deaths;
-      victim.streak = 0;
-      let killer = -1, best = 1e30;
-      for (let k = 0; k < PLAYERS; ++k) {
-        if (k === v || !credit[k]) continue;
-        const q = before.players[k];
-        const d = Math.hypot(q.x - was.x, q.z - was.z);
-        if (d < best) { best = d; killer = k; }
-      }
-      const kill = { t, killer, victim: v, weapon: -1, distance: 0, shared: scorers > 1 };
-      if (killer >= 0) {
-        --credit[killer];
-        const k = now.players[killer];
-        kill.weapon = k.vehicle >= 0 ? 5 : clamp(k.weapon, 0, 4);
-        kill.distance = Math.hypot(before.players[killer].x - was.x, before.players[killer].z - was.z);
-        const p = this.players[killer];
-        ++p.kills;
-        p.best_streak = Math.max(p.best_streak, ++p.streak);
-        p.longest_kill = Math.max(p.longest_kill, kill.distance);
-        ++p.weapon_kills[kill.weapon];
-      }
-      this.kills.push(kill);
-    }
-    // Kills a scorer was given that no death this tick accounts for: counted, with no victim.
-    for (let k = 0; k < PLAYERS; ++k)
-      for (; credit[k] > 0; --credit[k]) {
-        const p = this.players[k];
-        ++p.kills;
-        p.best_streak = Math.max(p.best_streak, ++p.streak);
-      }
-    return this.kills.length - addedBefore;
+    for (let i = 0, at = out + KILLS_OUT; i < added; ++i, at += KILL)
+      this.kills.push({ t: d.getFloat64(at, true), killer: d.getFloat64(at + 8, true), victim: d.getFloat64(at + 16, true),
+                        weapon: d.getFloat64(at + 24, true), distance: d.getFloat64(at + 32, true), shared: d.getUint32(at + 40, true) !== 0 });
+    return added;
   }
-}
-
-// The seat's name as the HUD's banners give it: "red bot 3", "player 2".
-export function seatName(seat, mode, bots) {
-  if (seat < 0) return "the world";
-  let name = mode === MODE_TEAMS ? (seat % 4 < 2 ? "red " : "blue ") : "";
-  name += ((bots >>> seat) & 1) ? "bot " : "player ";
-  return name + (seat + 1);
 }
 
 // The best moments of a round's kills: a run of kills by one player with under 4 s between them
 // (two or more), a kill from 45 m or more, a fifth kill in a row, and the kill that won it. Each
-// plays from 3 s before its first kill to 1 s after its last, from the killer's view.
+// plays from 3 s before its first kill to 1 s after its last, from the killer's view. The module
+// chooses, scores and orders them and says which label each gets; chads-match-text writes the words.
+// More than 2,048 kills in one list (a round has about 70): the latest 2,048 are read.
 export function highlights(kills, winner, mode, bots, limit = 5) {
-  let found = [];
-  const n = kills.length;
-  const used = new Array(n).fill(false);
-  for (let i = 0; i < n; ++i) {
-    if (kills[i].killer < 0 || used[i]) continue;
-    let last = i, count = 1;
-    for (let j = i + 1; j < n; ++j) {
-      if (kills[j].killer !== kills[i].killer) continue;
-      if (kills[j].t - kills[last].t >= 4.0) break;
-      last = j; ++count;
-    }
-    if (count < 2) continue;
-    for (let j = i; j <= last; ++j) if (kills[j].killer === kills[i].killer) used[j] = true;
-    const names = ["", "", "Double kill", "Triple kill", "Quad kill"];
-    found.push({ start: kills[i].t - 3.0, end: kills[last].t + 1.0, seat: kills[i].killer, kind: 1, count,
-                 distance: 0, score: 40 * count, label: count <= 4 ? names[count] : `${count} kills` });
+  let d = body.data;
+  const from = Math.max(0, kills.length - MAX_KILLS), n = kills.length - from;
+  word(d, 8, n);
+  d.setFloat64(16, winner, true); d.setFloat64(24, mode, true); d.setFloat64(32, limit, true);
+  for (let i = 0, at = 40; i < n; ++i, at += 32) {
+    const k = kills[from + i];
+    d.setFloat64(at, k.t, true); d.setFloat64(at + 8, k.killer, true); d.setFloat64(at + 16, k.victim, true); d.setFloat64(at + 24, k.distance, true);
   }
-  const streak = new Array(PLAYERS).fill(0);
-  for (let i = 0; i < n; ++i) {
-    const k = kills[i];
-    if (k.victim >= 0) streak[k.victim] = 0;
-    if (k.killer < 0) continue;
-    const run = ++streak[k.killer];
-    const won = winner >= 0 && i + 1 === n
-      && (mode === MODE_TEAMS ? (k.killer % 4 < 2 ? 0 : 1) === winner : k.killer === winner);
-    const longShot = k.distance >= 45.0;
-    if (!won && (used[i] || (!longShot && run !== 5))) continue;
-    const h = { start: k.t - 3.0, end: k.t + 1.0, seat: k.killer, kind: 0, count: 1, distance: k.distance, score: 0, label: "" };
-    if (won) { h.kind = 4; h.score = 1000; h.label = "Winning kill"; }
-    else if (longShot) { h.kind = 2; h.score = Math.trunc(k.distance); h.label = `Long shot  ${lround(k.distance)} m`; }
-    else { h.kind = 3; h.score = 60; h.label = "Five in a row"; }
-    if (won && used[i]) {
-      for (const m of found)
-        if (m.seat === k.killer && m.end >= k.t && m.start <= k.t) { m.kind = 4; m.score = 1000; m.label += "  \u00b7  winning kill"; }
-      continue;
-    }
-    used[i] = true;
-    found.push(h);
+  const out = run(2, 40 + 32 * n);
+  d = body.data;
+  const found = [];
+  for (let i = 0, at = out + 8, count = d.getUint32(out, true); i < count; ++i, at += HIGHLIGHT) {
+    const h = { start: d.getFloat64(at, true), end: d.getFloat64(at + 8, true), seat: d.getFloat64(at + 16, true), kind: d.getFloat64(at + 24, true),
+                count: d.getFloat64(at + 32, true), distance: d.getFloat64(at + 40, true), score: d.getFloat64(at + 48, true), label: "" };
+    found.push([h, d.getUint32(at + 56, true), d.getFloat64(at + 72, true), d.getUint32(at + 64, true)]);
   }
-  found = found.map((h, i) => [h, i]).sort((a, b) => (b[0].score - a[0].score) || (a[1] - b[1])).map((x) => x[0]);
-  if (found.length > limit) found.length = limit;
-  found.sort((a, b) => a.start - b.start);
-  for (const h of found) {
-    h.start = Math.max(0, h.start);
-    h.label += "  \u00b7  " + seatName(h.seat, mode, bots);
-  }
-  return found;
+  // The labels after the list is read: each is a run of another module.
+  return found.map(([h, rule, metres, suffix]) => { h.label = highlightLabel(rule, h.count, metres, suffix !== 0, h.seat, mode, bots); return h; });
 }
 
 // A whole replay through the tracker, round by round (scan_replay): each round's numbers at its

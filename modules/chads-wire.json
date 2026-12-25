@@ -1,0 +1,16 @@
+{
+ "inputCap": 1769600,
+ "outputCap": 665600,
+ "outputBase": 1769600,
+ "arenaBase": 2435200,
+ "fuel": "60000000",
+ "memoryBytes": 2435520,
+ "functions": 37,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.w4.local-candidate",
+ "js_sha256": "8e5bbc57eac17cc99e7bf02b373e07d25d700eada9ed5bf7f6a1b71dedbde161",
+ "js_bytes": 29225,
+ "name": "chads-wire",
+ "wasm_sha256": "8e5bbc57eac17cc99e7bf02b373e07d25d700eada9ed5bf7f6a1b71dedbde161",
+ "hlir_sha256": "de6169ada46d8713edd78a419fcf776064c84b2644e12c6ddaa474fa4e0ed306"
+}

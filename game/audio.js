@@ -7,114 +7,33 @@
 // mixer's own Mosaic body (chads-mix.hlir on WASM) in 512-sample blocks in an AudioWorklet.
 // r213: the choosing is no longer here. The Mosaic module chads-sound-cues decides and writes a
 // command list; Sound.run carries it out.
-import { Random } from "./fx.js";
-import { MosaicInstance, Words } from "../engine/mosaic.js";
+// r217: the synthesis is no longer here either. The Mosaic module chads-synth
+// (windows/arena-native/chads-synth.hlir), the one the Windows audio DLL runs, makes each wave;
+// heard() asks it. The JavaScript it replaces is in _retired/r217-synth.
+import { MosaicInstance, Words, loadModule } from "../engine/mosaic.js";
 import { WIRE_BYTES } from "../engine/world.js";
 
-const TAU = 6.28318530717958647692, RATE = 22050;
-const ROCKET = 2, GRENADE = 3, WRECK = 4, SNIPER = 4, ENEMY = 5, JET = 6, SPUTTER = 7, DRY = 8;
-const VARIANTS = 4, BANDS = 6, SPEED = 343;
-const TAKE_PITCH = [1, 0.93, 1.07, 0.965], TAKE_CRACK = [1, 0.86, 1.12, 0.94];
-const BAND_GAIN = [1, 0.80, 0.60, 0.42, 0.27, 0.14], BAND_FILTER = [1, 0.62, 0.42, 0.29, 0.20, 0.14];
-const GUNS = [{ duration: .10, crack: .50, thump: .30, tail: .34, decay: 26, reach: 70 },
-              { duration: .12, crack: .52, thump: .40, tail: .40, decay: 22, reach: 70 },
-              { duration: .32, crack: .62, thump: .55, tail: .50, decay: 9, reach: 110 },
-              { duration: .12, crack: .46, thump: .36, tail: .38, decay: 22, reach: 60 }];
-const gunshot = (kind) => (kind === 0 ? GUNS[0] : kind === 1 ? GUNS[1] : kind === SNIPER ? GUNS[2] : kind === ENEMY ? GUNS[3] : null);
-const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-function nearbyint(x) { const r = Math.round(x); return Math.abs(x % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r; }
-const pcm = (level) => nearbyint(level * 32767) | 0;
+const RATE = 22050, DRY = 8, VARIANTS = 4, BANDS = 6;
+const shipped = await loadModule("chads-synth");
+const synth = new MosaicInstance(shipped.module, shipped.meta);
+export const synthStats = { waves: 0, refused: 0, fuel: 0 };
 
-function jetSample(kind, variant, gain) {
-  const pitch = TAKE_PITCH[variant];
-  const duration = (kind === JET ? .26 : kind === SPUTTER ? .42 : .08) / pitch;
-  const count = nearbyint(RATE * duration) | 0;
-  const out = new Int16Array(count);
-  const rng = new Random((1000 + kind * 37 + variant * 7919) >>> 0);
-  let body = 0, low = 0, phase = 0;
-  for (let i = 0; i < count; ++i) {
-    const t = i / RATE, tp = t * pitch;
-    const noise = -1 + 2 * rng.next();
-    body += .35 * pitch * (noise - body);
-    low += .045 * (noise - low);
-    let level;
-    if (kind === JET) {
-      phase += TAU * (62 * pitch) / RATE;
-      const fade = Math.min(1, t / .035, (duration - t) / .035);
-      // r208: thrust at .35 of its r204 level (about 9 dB down), as the native audio.
-      level = .35 * (.30 * body + .55 * low + .05 * Math.sin(phase)) * fade;
-    } else if (kind === SPUTTER) {
-      let cough = 0;
-      for (let k = 0; k < 3; ++k) { const at = tp - .02 - .11 * k; if (at >= 0) cough += (.55 - .12 * k) * Math.exp(-38 * at); }
-      const sigh = .18 * Math.exp(-9 * Math.max(0, tp - .30));
-      const fade = Math.min(1, (duration - t) / .02);
-      level = (cough * (.6 * body + .4 * low) + sigh * body * (tp > .30 ? 1 : 0)) * fade;
-    } else {
-      level = .7 * noise * Math.exp(-260 * tp) + .10 * body * Math.exp(-45 * tp);
-    }
-    out[i] = pcm(clamp(level * gain, -.94, .94));
-  }
-  return out;
-}
-
-function sample(kind, exploding, gain, variant = 0) {
-  const pitch = TAKE_PITCH[variant];
-  const gun = exploding ? null : gunshot(kind);
-  const duration = (gun ? gun.duration : exploding ? (kind === ROCKET || kind === WRECK ? .60 : .40) : (kind === ROCKET ? .24 : .09)) / pitch;
-  const count = nearbyint(RATE * duration) | 0;
-  const out = new Int16Array(count);
-  const rng = new Random((kind * 3 + (exploding ? 1 : 0) + 7919 * variant) >>> 0);
-  const crackTake = TAKE_CRACK[variant];
-  let body = 0, phase = 0;
-  for (let i = 0; i < count; ++i) {
-    const t = i / RATE * pitch;
-    const noise = -1 + 2 * rng.next();
-    body += (exploding ? .071 : .19) * pitch * (noise - body);
-    const frequency = (gun ? 85 + 300 * Math.exp(-45 * t) : exploding ? (36 + 71 * Math.exp(-15 * t)) : (130 + 210 * Math.exp(-25 * t))) * pitch;
-    phase += TAU * frequency / RATE;
-    const attack = Math.min(1, t * 800);
-    const finish = Math.min(1, Math.max(0, (duration * pitch - t) * 27));
-    let pop, punch, tail;
-    if (gun) {
-      pop = gun.crack * crackTake * noise * Math.exp(-70 * t);
-      punch = gun.thump * Math.sin(phase) * Math.exp(-30 * t);
-      tail = gun.tail * body * Math.exp(-gun.decay * t);
-    } else if (exploding) {
-      pop = (kind === GRENADE ? .63 : .45) * crackTake * noise * Math.exp(-86 * t);
-      punch = .43 * Math.sin(phase) * Math.exp(-t * (kind === GRENADE ? 12 : 8));
-      tail = .59 * body * Math.exp(-4.8 * t);
-    } else {
-      pop = .12 * noise * Math.exp(-33 * t);
-      punch = (kind === ROCKET ? .23 : .066) * Math.sin(phase) * Math.exp(-13 * t);
-      tail = .38 * body * Math.exp(-8.1 * t);
-    }
-    out[i] = pcm(clamp((pop + punch + tail) * attack * finish * gain, -.94, .94));
-  }
-  return out;
-}
-
-function reachOf(kind, exploding) {
-  if (exploding) return 115;
-  if (kind === JET || kind === SPUTTER) return 45;
-  if (kind === DRY) return 1;
-  const gun = gunshot(kind);
-  return gun ? gun.reach : 30;
-}
-
-// A take as heard from band b (arena_audio_sample_heard without the WAVE header).
+// A take as heard from band b (arena_audio_sample_heard without the WAVE header): 16-bit PCM at
+// 22,050 Hz. An unknown kind, take or band gives no samples.
 export function heard(kind, exploding, variant, band, gain) {
-  const level = gain * BAND_GAIN[band];
-  const wave = kind >= JET ? jetSample(kind, variant, level) : sample(kind, exploding, level, variant);
-  if (band === 0) return wave;
-  const delay = nearbyint((band + .5) / BANDS * reachOf(kind, exploding) / SPEED * RATE) | 0;
-  const out = new Int16Array(delay + wave.length + 64);
-  let y = 0;
-  const a = BAND_FILTER[band];
-  for (let i = 0; i < wave.length + 64; ++i) {
-    const x = i < wave.length ? wave[i] : 0;
-    y += a * (x - y);
-    out[delay + i] = nearbyint(clamp(y, -32767, 32767)) | 0;
-  }
+  const d = synth.data;
+  d.setBigUint64(0, BigInt(kind >>> 0), true); d.setBigUint64(8, exploding ? 1n : 0n, true);
+  d.setBigUint64(16, BigInt(variant >>> 0), true); d.setBigUint64(24, BigInt(band >>> 0), true);
+  d.setFloat64(32, gain, true);
+  const r = synth.runLength(40);
+  ++synthStats.waves;
+  const o = synth.data, at = synth.outputBase;
+  if (r.halt || r.length < 16 || o.getBigUint64(at, true) !== 0n) { ++synthStats.refused; return new Int16Array(0); }
+  const n = Number(o.getBigUint64(at + 8, true));
+  if (r.length !== 16 + 2 * n) { ++synthStats.refused; return new Int16Array(0); }
+  synthStats.fuel = Math.max(synthStats.fuel, Number(r.used || 0));
+  const out = new Int16Array(n);
+  for (let i = 0; i < n; ++i) out[i] = o.getInt16(at + 16 + 2 * i, true);
   return out;
 }
 

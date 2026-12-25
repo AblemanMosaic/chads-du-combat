@@ -5,20 +5,73 @@
 // them) and text. Text is rasterised by the browser (canvas 2D, Segoe UI 600 at 17 / 21 px on the
 // HUD's shadow colour, scanned into one-pixel spans as arena_hud_text scans GDI's bitmap), so
 // glyph pixels differ from GDI's ClearType; fills are the native spans exactly.
-import { MosaicInstance } from "../engine/mosaic.js";
-import { WIRE, PLAYERS, fixed } from "../engine/world.js";
+// r218: the words of each text line are no longer made here. The Mosaic PLATFORM module
+// chads-hud-text (platform/chads-hud-text.hlir; Mosaic compiler r004: constant text as data, and
+// declared platform bindings) writes them and calls this file's two platform functions through
+// its generated binding layer (engine/chads-hud-text.bindings.js). The JavaScript it replaces
+// is tools/reference/hud_line_r217.js.
+import { MosaicInstance, loadModule } from "../engine/mosaic.js";
+import { WIRE, PLAYERS, WIRE_BYTES } from "../engine/world.js";
+import { instantiate } from "../engine/chads-hud-text.bindings.js";
+
+const shippedWords = await loadModule("chads-hud-text");
+const NAME_AT = 48, LINK_AT = 208, WIRE_AT = 368, COMMANDS_AT = 10600, TEXT_CAP = 160, COMMAND_CAP = 2048;
+const utf8 = new TextEncoder(), fromUtf8 = new TextDecoder();
+// At most `cap` bytes of text, cut between characters.
+function capped(text, cap) {
+  let bytes = utf8.encode(text);
+  if (bytes.length <= cap) return bytes;
+  let end = cap;
+  while (end > 0 && (bytes[end] & 0xC0) === 0x80) --end;
+  return bytes.subarray(0, end);
+}
+
+// The module and its platform. One run a frame: every HUD command in order; the module calls
+// target.drawText(index, label) for a text line and target.drawOther(index) for the rest.
+export class HudWords {
+  constructor() {
+    this.target = null;
+    this.line = new Uint8Array(512);
+    const platform = instantiate(shippedWords.module, {
+      hud_text: (index, bytes, cells) => {            // cells: tx_buf, one byte in each 8-byte record
+        for (let k = 0; k < bytes; ++k) this.line[k] = cells[8 * k];
+        this.target.drawText(index, fromUtf8.decode(this.line.subarray(0, bytes)));
+      },
+      hud_draw: (index) => this.target.drawOther(index),
+    }, { reads: "view" });
+    this.body = new MosaicInstance(shippedWords.module, shippedWords.meta, platform.exports);
+    this.runs = 0; this.refused = 0;
+  }
+  // commands: the layout body's output (16 bytes each). Returns { halt, used }.
+  run(commands, watchMode, mapName, link, wire, target) {
+    ++this.runs;
+    if (commands.length > 16 * COMMAND_CAP) { ++this.refused; return { halt: 20, used: 0 }; }
+    const b = this.body.bytes, d = this.body.data;
+    const name = mapName === null ? null : capped(mapName, TEXT_CAP), linked = capped(link, TEXT_CAP);
+    const word = (at, v) => { d.setUint32(at, v, true); d.setUint32(at + 4, 0, true); };
+    word(0, commands.length / 16); word(8, watchMode); word(16, name ? 1 : 0);
+    word(24, name ? name.length : 0); word(32, linked.length); word(40, 0);
+    if (name) b.set(name, NAME_AT);
+    b.set(linked, LINK_AT);
+    if (wire) b.set(new Uint8Array(wire, 0, WIRE_BYTES), WIRE_AT); else b.fill(0, WIRE_AT, WIRE_AT + WIRE_BYTES);
+    b.set(commands, COMMANDS_AT);
+    this.target = target;
+    const r = this.body.runLength(COMMANDS_AT + commands.length);
+    this.target = null;
+    if (r.halt) ++this.refused;
+    return { halt: r.halt, used: Number(r.used) };
+  }
+}
 
 const INPUT = 4744, PLAYERS_AT = 24, VEHICLES_AT = 984, INFANTRY_AT = 1512, RAIDERS_AT = 1768,
       SPAWNS_AT = 1864, ROADS_AT = 1928, BOXES_AT = 2184;
 const SHADOW = 0x0A1116, CANVAS_W = 1200, CANVAS_H = 675, RASTER_W = 930, RASTER_H = 64;
-const WEAPONS = ["AR-15", "Laser Rifle", "Mace Rocket Launcher", "Frag Grenade", "Sniper Rifle"];
-const MAGAZINES = [30, 20, 1, 3, 8];
-const VEHICLES = ["Tactical Buggy", "Apex Sports Car", "Tactical Heavy Truck"];
 export const ALPHA_TAG = 0x4D4F5300;
 
 export class Hud {
   constructor(module, meta) {
     this.body = new MosaicInstance(module, meta);
+    this.words = new HudWords();
     this.input = new Uint8Array(INPUT);
     this.iv = new DataView(this.input.buffer);
     this.spans = [];                    // [y, x, length, rgb, alpha]
@@ -141,62 +194,10 @@ export class Hud {
     map.boxes.forEach((r, i) => r.forEach((x, k) => v.setFloat64(BOXES_AT + 32 * i + 8 * k, x, true)));
   }
 
-  line(id, arg, extra, w, map, o) {
-    const dv = w ? new DataView(w) : null;
-    const slot = dv ? dv.getUint32(4, true) : 0;
-    const P = (i) => WIRE.PLAYERS_AT + WIRE.PLAYER * i;
-    const me = P(slot);
-    const wm = this.watchMode;
-    switch (id) {
-      case 1: return map ? map.name : "Multiplayer";
-      case 2: return o.link;
-      case 3: return `Hostiles  ${arg | 0}`;
-      case 4: return `Round ${dv.getUint32(8, true)}  ·  ${arg}/4 players`;
-      case 5: return `Chad ${(arg | 0) + 1}` + (extra ? (wm ? "  (view)" : "  (you)") : "");
-      case 6: return `${dv.getInt32(P(arg % PLAYERS) + 8, true)}/10`;
-      case 7: return "Open";
-      case 8: return `Base ${slot % 4 + 1}  HP ${dv.getInt32(me + 4, true)}  Jet`;
-      case 9: {
-        const weapon = arg % 5;
-        const ammo = extra === 1 ? "Restocking…" : extra === 2 ? "Reloading…" : `${dv.getInt32(me + 24, true)} / ${MAGAZINES[weapon]}`;
-        return `${WEAPONS[weapon]}   ·   ${ammo}`;
-      }
-      case 10: return "4 Frag Grenade   ·   F Throw   ·   R Restock";
-      case 11: return "Right mouse Scope   ·   Wheel Magnify   ·   R Reload";
-      case 12: return "1–5 Select weapon   ·   R Reload";
-      case 13: {
-        const c = WIRE.VEHICLES_AT + WIRE.VEHICLE * (arg % 11);
-        const gear = extra ? String(extra | 0) : "R";
-        return `${VEHICLES[dv.getInt32(c, true) % 3]}   ·   ${Math.abs(roundEven(dv.getFloat64(c + 48, true))).toFixed(0)} u/s   ·   Gear ${gear}   ·   Armor ${dv.getInt32(c + 4, true)}`;
-      }
-      case 14: return `E Enter ${VEHICLES[arg % 3]}`;
-      case 15: return `Chad ${dv.getInt32(16, true) + 1} wins the round`;
-      case 16: return `Respawning at Base ${slot % 4 + 1} in ${fixed(dv.getFloat64(me + 80, true), 1).toFixed(1)}s`;
-      case 17: return String(arg + 1);
-      default: break;
-    }
-    if (id >= 18 && id <= 22) {
-      if (wm === 1) return id === 22 ? "Esc Menu" : "← → Change bot   ·   SPACE Take control";
-      if (wm === 2) return id === 22 ? "Esc Menu   ·   H Highlights"
-        : "← → Player   ·   SPACE Pause   ·   ↑ ↓ Speed   ·   , . Skip 10 s   ·   PgUp PgDn 1 min   ·   R Restart";
-      if (wm === 3) return id === 22 ? "Esc Menu   ·   Tab Match stats" : "SPACE or Click  Skip the kill cam";
-    }
-    switch (id) {
-      case 18: return "Mouse Aim   ·   Click / F Fire or Throw   ·   1–5 Weapons";
-      case 19: return "W/S Move   ·   A/D Strafe   ·   Mouse Aim   ·   Click / F Fire or Throw";
-      case 20: return "W/S Move   ·   A/D Turn   ·   Right mouse Aim / Strafe   ·   Left drag Orbit   ·   F Fire";
-      case 21: return "W/S Drive   ·   A/D Steer   ·   Shift Boost   ·   E Exit   ·   Wheel Zoom   ·   Esc Menu";
-      case 22: return "Space Jump / Hold for jetpack   ·   Shift Sprint   ·   Wheel Zoom   ·   M Mouse lock   ·   Esc Menu";
-      case 23: return `Round ${dv.getUint32(8, true)}  ·  ${arg}/${PLAYERS} players`;
-      case 24: return `${dv.getInt32(16, true) === 0 ? "Red" : "Blue"} team wins the round`;
-      case 25: return arg ? "Blue team" : "Red team";
-      case 26: return `${dv.getInt32(56 + 4 * (arg & 1), true)}/50`;
-      case 27: return String(dv.getInt32(P(arg % PLAYERS) + 8, true));
-      default: return "";
-    }
-  }
-
   // arena_hud_compose: returns 0, -1 (refused), -2 (the body refused or a draw failed).
+  // r218: the layout body's commands go to the platform module chads-hud-text, which writes each
+  // text line and tells this file, command by command and in order, what to draw (drawText,
+  // drawOther below are its two platform functions).
   compose(wire, map, o) {
     this.clear();
     this.ops.length = 0;
@@ -206,34 +207,46 @@ export class Hud {
     const r = this.body.runLength(INPUT);
     if (r.halt) { this.clear(); return r.halt === 21 || r.halt === 22 || r.halt === 23 ? -1 : -2; }
     this.fuel = Number(r.used);
-    const out = this.body.outputView(r.length);
     if (r.length % 16) return -2;
-    const dv = wire ? new DataView(wire) : null;
-    for (let at = 0; at < r.length; at += 16) {
-      const c = out.subarray(at, at + 16);
-      const op = c[0], id = c[1], flags = c[2];
-      const rgb = c[5] | (c[6] << 8) | (c[7] << 16);
-      const s16 = (i) => ((c[i] | (c[i + 1] << 8)) << 16) >> 16;
-      const x = s16(8), y = s16(10), right = s16(12), low = s16(14);
-      this.ops.push([op, id, x, y, right, low]);
-      let ok = true;
-      if (op === 1) ok = this.fill(x, y, right, low, rgb);
-      else if (op === 2) {
-        if ((flags & 127) > 2) return this.fail();
-        const label = this.line(id, c[3], c[4], wire, map, o);
-        if (id === 8 && dv) {
-          const fuel = dv.getFloat64(WIRE.PLAYERS_AT + WIRE.PLAYER * dv.getUint32(4, true) + 104, true);
-          const width = Math.max(0, Math.min(66, Math.trunc(66 * fuel / 30)));
-          const mid = y + Math.trunc((low - y) / 2), left = right - 68;
-          ok = this.text(label, x, y, right - 72, low, rgb, flags & 127, flags >> 7)
-            && this.fill(left, mid - 4, left + 66, mid + 5, 0x22292E)
-            && (!width || this.fill(left, mid - 4, left + width, mid + 5, width < 17 ? 0xE5484D : 0xFFB455));
-        } else ok = this.text(label, x, y, right, low, rgb, flags & 127, flags >> 7);
-      } else if (op === 3) this.scope();
-      else ok = false;
-      if (!ok) return this.fail();
-    }
+    this.out = this.body.outputView(r.length);
+    this.wire = wire;
+    this.failed = false;
+    const t = this.words.run(this.out, this.watchMode, map ? String(map.name) : null, String(o.link ?? ""), wire, this);
+    this.textFuel = t.used;
+    if (t.halt || this.failed) return this.fail();
     return 0;
+  }
+  command(index) {
+    const c = this.out.subarray(16 * index, 16 * index + 16);
+    const s16 = (i) => ((c[i] | (c[i + 1] << 8)) << 16) >> 16;
+    const x = s16(8), y = s16(10), right = s16(12), low = s16(14);
+    this.ops.push([c[0], c[1], x, y, right, low]);
+    return { op: c[0], id: c[1], flags: c[2], rgb: c[5] | (c[6] << 8) | (c[7] << 16), x, y, right, low };
+  }
+  // hud_text(index, bytes): command `index` is a text line and says `label`.
+  drawText(index, label) {
+    if (this.failed) return;
+    const { id, flags, rgb, x, y, right, low } = this.command(index);
+    if ((flags & 127) > 2) { this.failed = true; return; }
+    const dv = this.wire ? new DataView(this.wire) : null;
+    let ok;
+    if (id === 8 && dv) {
+      const fuel = dv.getFloat64(WIRE.PLAYERS_AT + WIRE.PLAYER * dv.getUint32(4, true) + 104, true);
+      const width = Math.max(0, Math.min(66, Math.trunc(66 * fuel / 30)));
+      const mid = y + Math.trunc((low - y) / 2), left = right - 68;
+      ok = this.text(label, x, y, right - 72, low, rgb, flags & 127, flags >> 7)
+        && this.fill(left, mid - 4, left + 66, mid + 5, 0x22292E)
+        && (!width || this.fill(left, mid - 4, left + width, mid + 5, width < 17 ? 0xE5484D : 0xFFB455));
+    } else ok = this.text(label, x, y, right, low, rgb, flags & 127, flags >> 7);
+    if (!ok) this.failed = true;
+  }
+  // hud_draw(index): command `index` is a fill or the scope.
+  drawOther(index) {
+    if (this.failed) return;
+    const { op, rgb, x, y, right, low } = this.command(index);
+    if (op === 1) { if (!this.fill(x, y, right, low, rgb)) this.failed = true; }
+    else if (op === 3) this.scope();
+    else this.failed = true;
   }
   fail() { this.clear(); return -2; }
 
@@ -250,9 +263,4 @@ export class Hud {
     }
     return { buffer, data: f, count: n };
   }
-}
-
-function roundEven(x) {
-  const r = Math.round(x);
-  return Math.abs(x % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r;
 }

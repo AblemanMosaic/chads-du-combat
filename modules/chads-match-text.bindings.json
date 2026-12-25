@@ -1,0 +1,36 @@
+{
+ "schema": "mosaic.bindings.v1",
+ "section": "mosaic.bindings",
+ "sha256": "23cf8c22f526bd0938cf912220042c2b82f53aee903454fc4d4e186717cdb8cf",
+ "sha256_of": "the section payload bytes",
+ "payload_bytes": 39,
+ "import_namespace": "mosaic_platform",
+ "version": 1,
+ "effects": "platform",
+ "bindings": [
+  {
+   "name": "say",
+   "class": "sink",
+   "params": [
+    "u64",
+    "u64"
+   ],
+   "returns": null,
+   "reads": {
+    "name": "tx_buf",
+    "offset": 1848,
+    "bytes": 4096,
+    "stride": 8
+   },
+   "writes": null,
+   "signature": "sink(u64,u64) reads"
+  }
+ ],
+ "data": [
+  {
+   "name": "mt_words",
+   "offset": 1416,
+   "length": 429
+  }
+ ]
+}

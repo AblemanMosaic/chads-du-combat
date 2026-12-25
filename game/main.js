@@ -17,7 +17,8 @@ import { Sound, SoundCues, DRY } from "./audio.js";
 import { saveReplay, listReplays, loadReplay, pruneReplays } from "./replays.js";
 import { controlBytes } from "../engine/engine.js";
 import { worldRecords, hudMap, wireSnapshot, MAP_KEYS, MAP_TITLES, WIRE_BYTES, PLAYERS } from "../engine/world.js";
-import { ReplayScan, snapOf, seatName, SHORT_WEAPONS, MODE_TEAMS, lround } from "./stats.js";
+import { ReplayScan, snapOf, lround } from "./stats.js";
+import { highlightBanner, replayBanner, watchingBanner, noHighlights, panelWords } from "./words.js";
 import { KillCam, statsRows } from "./killcam.js";
 import { MatchMenu } from "./menu.js";
 import { Prediction } from "./motion.js";
@@ -434,17 +435,17 @@ function overlay(wire, live) {
   if (!live && !S.paused) timeline(total);
   let goal = "";
   if (killcam.active) goal = killcam.banner;
-  else if (!live && performance.now() / 1000 < S.highlightNoticeUntil) goal = "No highlights in this replay";
+  else if (!live && performance.now() / 1000 < S.highlightNoticeUntil) goal = noHighlights();
   else if (!live && S.highlightPlaying >= 0) {
     const h = S.replayScan.highlights[S.highlightPlaying];
-    goal = `Highlight ${S.highlightPlaying + 1}/${S.replayScan.highlights.length}  \u00b7  ${h.label}  \u00b7  ${clock(seconds)} / ${clock(total)}`;
+    goal = highlightBanner(S.highlightPlaying + 1, S.replayScan.highlights.length, h.label, seconds, total);
   } else if (!live) {
     const seat = dv.getUint32(4, true), mode = dv.getUint32(52, true), bots = dv.getUint32(10224, true);
-    const state = S.replayEnd || S.tick >= S.replayTicks ? "end" : S.replayPaused ? "paused" : ["\u00bd\u00d7", "1\u00d7", "2\u00d7", "4\u00d7"][S.speedStep + 1];
-    goal = `Replay ${clock(seconds)} / ${clock(total)}  \u00b7  ${state}  \u00b7  ${mode === MODE_TEAMS ? (seat % 4 < 2 ? "red " : "blue ") : ""}${((bots >>> seat) & 1) ? "bot" : "player"} ${seat + 1}`;
+    const state = S.replayEnd || S.tick >= S.replayTicks ? 0 : S.replayPaused ? 1 : S.speedStep + 3;
+    goal = replayBanner(seconds, total, state, seat, mode, bots);
   } else if (S.watching) {
     const seat = dv.getUint32(4, true), mode = dv.getUint32(52, true);
-    goal = `Watching ${mode === MODE_TEAMS ? (seat % 4 < 2 ? "red " : "blue ") : ""}bot ${seat + 1}${S.seatRequest >= 0 ? "  (taking over)" : ""}`;
+    goal = watchingBanner(seat, mode, S.seatRequest >= 0);
   }
   if (!S.paused && goal) { hud.fill(330, 58, 870, 88, 0x0A1116, 220); hud.text(goal, 338, 60, 862, 86, 0xFFD36B, 1, 0); }
   // Talk: E beside a contact (the Market Annex's or Town's people).
@@ -495,23 +496,22 @@ function statsPanel() {
   const selfRow = killcam.active ? killcam.self : S.ownSlot;
   const seats = statsRows(numbers, selfRow);
   const top = 112, low = top + 34 + 20 + seats.length * 20 + 24;
-  const titleText = last && numbers.winner >= 0
-    ? (numbers.mode === MODE_TEAMS ? (numbers.winner === 0 ? "Red team wins" : "Blue team wins") : seatName(numbers.winner, numbers.mode, numbers.bots) + " wins")
-    : "Match stats";
-  const columns = [["", 316, 456, 0], ["K", 456, 496, 1], ["D", 496, 536, 1], ["Run", 536, 586, 1], ["Far", 586, 646, 1],
-                   ["Dmg", 646, 706, 1], ["Acc", 706, 756, 1], ["", 764, 884, 0]];
+  // r219: every word of the panel is the platform module chads-match-text's (game/words.js).
+  const words = panelWords(last && numbers.winner >= 0, numbers.mode, numbers.winner, numbers.bots, seats.map((seat) => {
+    const p = numbers.players[seat];
+    return [seat, p.kills, p.deaths, p.best_streak, p.longest_kill, p.dealt, p.accuracy(), p.favourite()];
+  }));
+  const titleText = words.title;
+  const columns = [["", 316, 456, 0], [words.heads[0], 456, 496, 1], [words.heads[1], 496, 536, 1], [words.heads[2], 536, 586, 1],
+                   [words.heads[3], 586, 646, 1], [words.heads[4], 646, 706, 1], [words.heads[5], 706, 756, 1], ["", 764, 884, 0]];
   hud.fill(300, top, 900, low, 0x0A1116, 230);
   hud.text(titleText, 316, top + 6, 884, top + 32, 0xFFB455, 0, 0);
   for (const [name, x, right, align] of columns) if (name) hud.text(name, x, top + 34, right, top + 54, 0x9FB4BF, align, 0);
   seats.forEach((seat, row) => {
-    const p = numbers.players[seat], y = top + 56 + row * 20, colour = seat === selfRow ? 0xFFB455 : 0xFFF1D6;
-    const fav = p.favourite(), acc = p.accuracy();
-    const cells = [seatName(seat, numbers.mode, numbers.bots), String(p.kills), String(p.deaths), String(p.best_streak),
-                   p.longest_kill > 0 ? `${lround(p.longest_kill)}m` : "\u2013", String(p.dealt),
-                   acc >= 0 ? `${acc}%` : "\u2013", fav >= 0 ? SHORT_WEAPONS[fav] : "\u2013"];
-    cells.forEach((cell, k) => hud.text(cell, columns[k][1], y, columns[k][2], y + 20, colour, columns[k][3], 0));
+    const y = top + 56 + row * 20, colour = seat === selfRow ? 0xFFB455 : 0xFFF1D6;
+    (words.rows[row] || []).forEach((cell, k) => hud.text(cell, columns[k][1], y, columns[k][2], y + 20, colour, columns[k][3], 0));
   });
-  hud.text("Tab  Close", 316, low - 22, 884, low - 2, 0x9FB4BF, 0, 0);
+  hud.text(words.close, 316, low - 22, 884, low - 2, 0x9FB4BF, 0, 0);
 }
 
 // r200: the replay's timeline under the banner (330..870 at y 94..102), with r201's marks.

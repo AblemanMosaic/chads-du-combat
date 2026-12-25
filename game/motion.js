@@ -4,19 +4,27 @@
 // command 42: the P5 module, merged source f06b5dd1..., 0 differences against the C++ over 7,810
 // preview_v2 cases), then the shown position closes on it at most at running pace, as native.
 // Only what is drawn moves: the match, its replay and the hashes never see it.
-import { MosaicInstance, Words } from "../engine/mosaic.js";
+// r214: how the shown position closes on the predicted one is the Mosaic module chads-predict
+// (chads-predict.hlir); apply() only hands it the numbers and writes its answer into the snapshot.
+import { MosaicInstance, Words, loadModule } from "../engine/mosaic.js";
 
 const POSE = 4688;          // ArenaPlayerMotion (72 bytes) per seat in the match frame
+
+const shipped = await loadModule("chads-predict");
 
 export class Prediction {
   constructor(module, meta) {
     this.body = new MosaicInstance(module, meta);
     this.map = -1;
     this.words = new Words(256);
+    this.rule = new MosaicInstance(shipped.module, shipped.meta);
     this.reset();
     this.calls = 0; this.refused = 0;
   }
   reset() { this.have = false; this.ready = false; }
+  // ready: a position is being shown. Clearing it (the page does when a watched view takes over) tells the rule.
+  get ready() { return this.shown; }
+  set ready(on) { this.shown = !!on; if (!on) this.ask(1); }
   load(map, record) {
     if (this.map === map) return;
     const w = new Words(16 + record.length + 8);
@@ -49,42 +57,42 @@ export class Prediction {
     if (v.getInt32(0, true) !== 0 || out.length < 76) { ++this.refused; return null; }
     return { x: v.getFloat64(4, true), y: v.getFloat64(12, true), z: v.getFloat64(20, true), vy: v.getFloat64(44, true) };
   }
+  // One command to the rule: 64-bit words in; { status, x, y, z } out.
+  ask(op, ...words) {
+    const v = this.rule.data;
+    v.setBigUint64(0, BigInt(op), true);
+    words.forEach((x, i) => { if (typeof x === "bigint") v.setBigUint64(8 + 8 * i, x, true); else v.setFloat64(8 + 8 * i, x, true); });
+    const r = this.rule.runLength(8 + 8 * words.length);
+    if (r.halt || r.length !== 32) { ++this.refused; return { status: 0 }; }
+    const o = new DataView(this.rule.bytes.buffer, this.rule.outputBase, 32);
+    return { status: Number(o.getBigUint64(0, true)), x: o.getFloat64(8, true), y: o.getFloat64(16, true), z: o.getFloat64(24, true) };
+  }
   // The shown position of the own player for this frame (into `rendered`, a wire snapshot), as
   // the native loop. me: the newest snapshot's own player; active: predicting (an authority, not
   // watching, present, alive, on foot, not paused); watching: the view is a watched player's.
   apply(rendered, slot, me, controls, now, elapsed, frameCap, round, active, watching) {
     const o = 64 + 128 * slot, r = new DataView(rendered);
     const pe = Math.min(elapsed, 1.3 / frameCap);
+    const count = (n) => BigInt(n >>> 0);
     if (active && this.have) {
       const phase = Math.max(0, Math.min(1, (now - this.at) / 1000 * 30));
       const a = new DataView(this.pose.buffer, this.pose.byteOffset, 72);
-      const ax = a.getFloat64(0, true), ay = a.getFloat64(8, true), az = a.getFloat64(16, true), avy = a.getFloat64(40, true);
       const target = this.preview(controls, me.fuel, phase);
       if (!target) return false;
-      if (!this.ready || this.round !== round || this.deaths !== me.deaths || Math.hypot(this.x - ax, this.z - az) > 9.0) {
-        this.x = ax; this.y = ay; this.z = az; this.ready = true; this.round = round; this.deaths = me.deaths;
-      }
-      const difference = Math.hypot(target.x - this.x, target.z - this.z);
-      const limit = (controls.sprint ? 26.0 : 17.0) * pe * 1.05;
-      const hf = difference > limit && difference > 0 ? limit / difference : 1;
-      const vd = Math.abs(target.y - this.y);
-      const vlimit = Math.max(9.0, Math.abs(avy) + 23.0 / 30.0) * pe * 1.05;
-      const vf = vd > vlimit && vd > 0 ? vlimit / vd : 1;
-      this.x += (target.x - this.x) * hf; this.y += (target.y - this.y) * vf; this.z += (target.z - this.z) * hf;
-      r.setFloat64(o + 48, this.x, true); r.setFloat64(o + 88, this.y, true); r.setFloat64(o + 56, this.z, true);
+      const s = this.ask(2, count(round), count(me.deaths), controls.sprint ? 1n : 0n, pe,
+                         a.getFloat64(0, true), a.getFloat64(8, true), a.getFloat64(16, true), a.getFloat64(40, true),
+                         target.x, target.y, target.z);
+      if (s.status !== 1) return false;
+      this.shown = true;
+      r.setFloat64(o + 48, s.x, true); r.setFloat64(o + 88, s.y, true); r.setFloat64(o + 56, s.z, true);
       return true;
     }
-    if (this.ready && me.present && me.health > 0 && me.vehicle < 0 && this.round === round && this.deaths === me.deaths && !watching) {
-      // Ground prediction gave way (a jump or jetpack frame, paused): converge on the smoothed pose.
-      const vx = r.getFloat64(o + 48, true), vz = r.getFloat64(o + 56, true);
-      const difference = Math.hypot(vx - this.x, vz - this.z);
-      const limit = 26.0 * pe * 1.05;
-      const f = difference > limit && difference > 0 ? limit / difference : 1;
-      this.x += (vx - this.x) * f; this.z += (vz - this.z) * f; this.y = r.getFloat64(o + 88, true);
-      r.setFloat64(o + 48, this.x, true); r.setFloat64(o + 56, this.z, true);
-      return false;
-    }
-    this.ready = false;
+    // Ground prediction gave way (a jump or jetpack frame, paused): converge on the smoothed pose.
+    const follow = me.present && me.health > 0 && me.vehicle < 0 && !watching;
+    const s = this.ask(3, count(round), count(me.deaths), follow ? 1n : 0n, pe,
+                       r.getFloat64(o + 48, true), r.getFloat64(o + 88, true), r.getFloat64(o + 56, true));
+    this.shown = s.status === 2;
+    if (this.shown) { r.setFloat64(o + 48, s.x, true); r.setFloat64(o + 56, s.z, true); }
     return false;
   }
 }

@@ -1,0 +1,16 @@
+{
+ "inputCap": 64,
+ "outputCap": 128,
+ "outputBase": 64,
+ "arenaBase": 192,
+ "fuel": "20000",
+ "memoryBytes": 2336,
+ "functions": 14,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.w4.local-candidate",
+ "js_sha256": "f1af875818daa4bf41fe2346154fa91684e496e43fad4512be2ae1dc1339e637",
+ "js_bytes": 10476,
+ "name": "chads-control",
+ "wasm_sha256": "f1af875818daa4bf41fe2346154fa91684e496e43fad4512be2ae1dc1339e637",
+ "hlir_sha256": "17b8934e724960d92ea00f9ead9df9489cd63e017654e7df0b409788806c43b6"
+}

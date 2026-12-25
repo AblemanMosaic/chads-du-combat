@@ -1,0 +1,16 @@
+{
+ "inputCap": 1320,
+ "outputCap": 24,
+ "outputBase": 1320,
+ "arenaBase": 1344,
+ "fuel": "20000",
+ "memoryBytes": 1344,
+ "functions": 2,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.w4.local-candidate",
+ "js_sha256": "a9a10dc617b90cff1aee32dff79960626c60b3b0f427159f0a0b490bbda756d0",
+ "js_bytes": 1539,
+ "name": "chads-killcam",
+ "wasm_sha256": "a9a10dc617b90cff1aee32dff79960626c60b3b0f427159f0a0b490bbda756d0",
+ "hlir_sha256": "cc150fc2194803bddea9dd45b4a8359792ed64914014f8d38a5206f87f75989f"
+}

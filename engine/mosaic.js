@@ -6,10 +6,11 @@
 // exported `halt` global and traps; the result is the output length, or -halt.
 
 export class MosaicInstance {
-  constructor(module, meta) {
+  // exports: for a platform module, the exports of the instance its binding layer made.
+  constructor(module, meta, exports = null) {
     this.meta = meta;
     this.fuel = BigInt(meta.fuel);
-    this.x = new WebAssembly.Instance(module, {}).exports;
+    this.x = exports || new WebAssembly.Instance(module, {}).exports;
     this.inputCap = meta.inputCap;
     this.outputBase = meta.outputBase;
     this.outputCap = meta.outputCap;
@@ -67,4 +68,16 @@ export class Words {
   f(value) { this.view.setFloat64(this.at, value, true); this.at += 8; return this; }
   bytes(data) { this.u8.set(data, this.at); this.at += data.length; const pad = (-data.length) & 7; this.u8.fill(0, this.at, this.at + pad); this.at += pad; return this; }
   view8() { return this.u8.subarray(0, this.at); }
+}
+
+// A shipped module by name, compiled, with its layout: site/modules/<name>.wasm and .json, read
+// from disk under Node and fetched in the browser. For wrappers that must load their own module.
+export async function loadModule(name) {
+  const wasm = new URL(`../modules/${name}.wasm`, import.meta.url), json = new URL(`../modules/${name}.json`, import.meta.url);
+  if (wasm.protocol === "file:") {
+    const fs = await import("node:fs");
+    return { module: new WebAssembly.Module(fs.readFileSync(wasm)), meta: JSON.parse(fs.readFileSync(json, "utf8")) };
+  }
+  const [bytes, meta] = await Promise.all([fetch(wasm).then((r) => r.arrayBuffer()), fetch(json).then((r) => r.json())]);
+  return { module: await WebAssembly.compile(bytes), meta };
 }

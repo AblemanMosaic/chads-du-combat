@@ -1,0 +1,47 @@
+{
+ "schema": "mosaic.bindings.v1",
+ "section": "mosaic.bindings",
+ "sha256": "662fee2a34bb4bc3a58e71f2a437ce1db1a7c1998a7bfa99c260a1c09bde0357",
+ "sha256_of": "the section payload bytes",
+ "payload_bytes": 60,
+ "import_namespace": "mosaic_platform",
+ "version": 1,
+ "effects": "platform",
+ "bindings": [
+  {
+   "name": "hud_text",
+   "class": "sink",
+   "params": [
+    "u64",
+    "u64"
+   ],
+   "returns": null,
+   "reads": {
+    "name": "tx_buf",
+    "offset": 44576,
+    "bytes": 4096,
+    "stride": 8
+   },
+   "writes": null,
+   "signature": "sink(u64,u64) reads"
+  },
+  {
+   "name": "hud_draw",
+   "class": "sink",
+   "params": [
+    "u64"
+   ],
+   "returns": null,
+   "reads": null,
+   "writes": null,
+   "signature": "sink(u64)"
+  }
+ ],
+ "data": [
+  {
+   "name": "ht_words",
+   "offset": 43376,
+   "length": 1194
+  }
+ ]
+}

@@ -5,7 +5,7 @@ want sound from the start.
 
 This is the arena of the game, running in your browser on WebAssembly: the title screen, Bot
 Battle, Multiplayer and Replay. The world, the bots, the camera, the HUD and the sound mixer are
-Mosaic modules compiled to WebAssembly by the r003 Mosaic compiler (`BUILD.json` lists every file
+Mosaic modules compiled to WebAssembly by the Mosaic compiler (`BUILD.json` lists every file
 with its sha256). Pages linked from the game's header show the bot brain compiling in the browser,
 a compiler check and a determinism proof against the Windows build.
 

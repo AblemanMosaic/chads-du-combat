@@ -1,0 +1,16 @@
+{
+ "inputCap": 10280,
+ "outputCap": 98328,
+ "outputBase": 10280,
+ "arenaBase": 108608,
+ "fuel": "12000000",
+ "memoryBytes": 235328,
+ "functions": 37,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.w4.local-candidate",
+ "js_sha256": "f58a46c6114a8b33595b1484dc162e3f4f80d8129ff53f996f67b0df48e00607",
+ "js_bytes": 32558,
+ "name": "chads-fx",
+ "wasm_sha256": "f58a46c6114a8b33595b1484dc162e3f4f80d8129ff53f996f67b0df48e00607",
+ "hlir_sha256": "2f0e3aba73235732c76a46dfcd7f6d25219ee3cb4fd06b758b4eb31cdc24ec4e"
+}

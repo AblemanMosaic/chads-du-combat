@@ -1,0 +1,18 @@
+{
+ "inputCap": 1408,
+ "outputCap": 8,
+ "outputBase": 1408,
+ "arenaBase": 1416,
+ "fuel": "200000",
+ "memoryBytes": 5944,
+ "functions": 18,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.r004.local-candidate",
+ "js_sha256": "8be53d8ae827faa6066646b6dd113afea9f84563f3d4bd68149daa0d85718e43",
+ "js_bytes": 8333,
+ "name": "chads-match-text",
+ "wasm_sha256": "8be53d8ae827faa6066646b6dd113afea9f84563f3d4bd68149daa0d85718e43",
+ "hlir_sha256": "1d279d7693da57b38cdf80f3df2a8aea5c931486610b6ade30d888ff2f4269a4",
+ "effects": "platform",
+ "equal_to_r004_js_target": true
+}
