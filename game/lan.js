@@ -18,6 +18,7 @@
 // messages; player -> host, the native control lines (text).
 const CODE_PREFIX = { offer: "CDCI1", answer: "CDCA1" };
 const SAME_DEVICE = "chads-du-combat.lan";
+import { say, P } from "./uitext.js";
 export const STUN_SERVER = "stun:stun.cloudflare.com:3478";
 const ICE = { iceServers: [{ urls: STUN_SERVER }] };
 
@@ -51,12 +52,12 @@ const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/"
 export function encodeDescription(kind, sdp) {
   const line = (k) => { const m = sdp.match(new RegExp(`^a=${k}:(.*)$`, "m")); return m ? m[1].trim() : null; };
   const ufrag = line("ice-ufrag"), pwd = line("ice-pwd"), fp = line("fingerprint");
-  if (!ufrag || !pwd || !fp || !/^sha-256 /i.test(fp)) throw new Error("this browser's offer has no ICE credentials or SHA-256 fingerprint");
+  if (!ufrag || !pwd || !fp || !/^sha-256 /i.test(fp)) throw new Error(say(P.this_browser_s_offer_has));
   const bytes = [kind === "offer" ? 1 : 2];
-  const text = (s) => { if (s.length > 255) throw new Error("ICE field too long"); bytes.push(s.length, ...[...s].map((c) => c.charCodeAt(0))); };
+  const text = (s) => { if (s.length > 255) throw new Error(say(P.ice_field_too_long)); bytes.push(s.length, ...[...s].map((c) => c.charCodeAt(0))); };
   text(ufrag); text(pwd);
   const hexes = fp.split(" ")[1].split(":");
-  if (hexes.length !== 32) throw new Error("fingerprint length");
+  if (hexes.length !== 32) throw new Error(say(P.fingerprint_length));
   for (const h of hexes) bytes.push(parseInt(h, 16));
   const cands = [];
   for (const m of sdp.matchAll(/^a=candidate:(\S+) (\d) (\S+) (\d+) (\S+) (\d+) typ (\S+)/gm)) {
@@ -71,7 +72,7 @@ export function encodeDescription(kind, sdp) {
     } else continue;                         // IPv6 and others: a LAN link does not need them
     cands.push([kindByte, ...addr, Number(port) & 255, Number(port) >> 8, ...[0, 8, 16, 24].map((s) => (Number(priority) >>> s) & 255)]);
   }
-  if (!cands.length) throw new Error("no local network address was offered (is the browser offline?)");
+  if (!cands.length) throw new Error(say(P.no_local_network_address_was));
   cands.sort((a, b) => (b[0] === 2) - (a[0] === 2));   // the public address is never the one cut off
   bytes.push(Math.min(cands.length, 8));
   for (const c of cands.slice(0, 8)) bytes.push(...c);
@@ -80,10 +81,10 @@ export function encodeDescription(kind, sdp) {
 export function decodeDescription(code) {
   const text = codeFromText(code);
   const kind = text.startsWith(CODE_PREFIX.offer + "-") ? "offer" : text.startsWith(CODE_PREFIX.answer + "-") ? "answer" : null;
-  if (!kind) throw new Error("that is not an invite or answer code from this game");
+  if (!kind) throw new Error(say(P.that_is_not_an_invite));
   const b = unb64(text.slice(CODE_PREFIX[kind].length + 1));
   let at = 0;
-  if (b[at++] !== (kind === "offer" ? 1 : 2)) throw new Error("the code is damaged");
+  if (b[at++] !== (kind === "offer" ? 1 : 2)) throw new Error(say(P.the_code_is_damaged));
   const text8 = () => { const n = b[at++]; const s = String.fromCharCode(...b.subarray(at, at + n)); at += n; return s; };
   const ufrag = text8(), pwd = text8();
   const fp = [...b.subarray(at, at + 32)].map((x) => x.toString(16).toUpperCase().padStart(2, "0")).join(":"); at += 32;
@@ -96,13 +97,13 @@ export function decodeDescription(code) {
     else if (k === 1) {
       const h = [...b.subarray(at, at + 16)].map((x) => x.toString(16).padStart(2, "0")).join("");
       address = `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}.local`; at += 16;
-    } else throw new Error("the code is damaged");
+    } else throw new Error(say(P.the_code_is_damaged));
     const port = b[at] | (b[at + 1] << 8); at += 2;
     const priority = (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)) >>> 0; at += 4;
     lines.push(k === 2 ? `a=candidate:${i + 1} 1 udp ${priority} ${address} ${port} typ srflx raddr 0.0.0.0 rport 0 generation 0`
                        : `a=candidate:${i + 1} 1 udp ${priority} ${address} ${port} typ host generation 0`);
   }
-  if (at !== b.length || !n) throw new Error("the code is damaged");
+  if (at !== b.length || !n) throw new Error(say(P.the_code_is_damaged));
   const sdp = ["v=0", `o=- ${Date.now()} 2 IN IP4 127.0.0.1`, "s=-", "t=0 0", "a=group:BUNDLE 0", "a=msid-semantic: WMS",
     "m=application 9 UDP/DTLS/SCTP webrtc-datachannel", "c=IN IP4 0.0.0.0", ...lines,
     `a=ice-ufrag:${ufrag}`, `a=ice-pwd:${pwd}`, "a=ice-options:trickle", `a=fingerprint:sha-256 ${fp}`,
@@ -134,9 +135,9 @@ export function candidateSummary(sdp) {
   return address ? { state: "internet", address } : host ? { state: "local", address: null } : { state: "offline", address: null };
 }
 export function connectionText(r) {
-  return r.state === "internet" ? `Ready for internet play \u00b7 your public address is ${r.address}`
-    : r.state === "local" ? "Same-network play only: the address server (Cloudflare STUN) did not answer"
-    : "No network address found: offline, or this browser blocks WebRTC";
+  return r.state === "internet" ? say(P.ready_for_internet_play_your, r.address)
+    : r.state === "local" ? say(P.same_network_play_only_the)
+    : say(P.no_network_address_found_offline);
 }
 export async function testConnection(ms = 4000) {
   let pc;
@@ -233,7 +234,7 @@ export class WindowsLink extends Link {
     this.url = url;
     let ws;
     try { ws = new WebSocket(url, "cgpn-ffa-13"); }
-    catch (e) { throw new Error(location.protocol === "https:" ? "This page is on https, which cannot reach a Windows host (ws://). Open the game from http on your network." : `Cannot reach ${url}.`); }
+    catch (e) { throw new Error(location.protocol === "https:" ? say(P.this_page_is_on_https) : say(P.cannot_reach, url)); }
     this.ws = ws; ws.binaryType = "arraybuffer";
     ws.onopen = () => { this.open = true; this.onopen && this.onopen(); };
     ws.onmessage = (e) => { this.received += e.data.byteLength || e.data.length || 0; this.onmessage && this.onmessage(e.data); };
@@ -270,7 +271,7 @@ export class Invite {
   }
   async accept(answerCode) {
     const d = decodeDescription(answerCode);
-    if (d.type !== "answer") throw new Error("that is an invite code; paste the player's answer code");
+    if (d.type !== "answer") throw new Error(say(P.that_is_an_invite_code));
     await this.link.pc.setRemoteDescription(d);
     this.state = "connecting";
   }
@@ -325,7 +326,7 @@ export class Joiner {
   }
   async answer(inviteCode) {
     const d = decodeDescription(inviteCode);
-    if (d.type !== "offer") throw new Error("that is an answer code; paste the host's invite code");
+    if (d.type !== "offer") throw new Error(say(P.that_is_an_answer_code));
     const pc = new RTCPeerConnection(ICE);
     pc.ondatachannel = (e) => this.link.attachChannel(e.channel, pc);
     this.link.pc = pc;

@@ -1,0 +1,92 @@
+{
+ "schema": "mosaic.bindings.v1",
+ "section": "mosaic.bindings",
+ "sha256": "4e7b775a82f27c0735dac4c0f4455c5f8d7c6a04e5165701c795731896432068",
+ "sha256_of": "the section payload bytes",
+ "payload_bytes": 97,
+ "import_namespace": "mosaic_platform",
+ "version": 1,
+ "effects": "platform",
+ "bindings": [
+  {
+   "name": "label",
+   "class": "sink",
+   "params": [
+    "u64",
+    "u64",
+    "u64",
+    "u64"
+   ],
+   "returns": null,
+   "reads": {
+    "name": "tx_buf",
+    "offset": 5752,
+    "bytes": 20480,
+    "stride": 8
+   },
+   "writes": null,
+   "signature": "sink(u64,u64,u64,u64) reads"
+  },
+  {
+   "name": "fill",
+   "class": "sink",
+   "params": [
+    "u64",
+    "u64",
+    "u64",
+    "u64",
+    "u64"
+   ],
+   "returns": null,
+   "reads": null,
+   "writes": null,
+   "signature": "sink(u64,u64,u64,u64,u64)"
+  },
+  {
+   "name": "frame",
+   "class": "sink",
+   "params": [
+    "u64",
+    "u64",
+    "u64",
+    "u64",
+    "u64"
+   ],
+   "returns": null,
+   "reads": null,
+   "writes": null,
+   "signature": "sink(u64,u64,u64,u64,u64)"
+  },
+  {
+   "name": "setting",
+   "class": "sink",
+   "params": [
+    "u64",
+    "u64"
+   ],
+   "returns": null,
+   "reads": null,
+   "writes": null,
+   "signature": "sink(u64,u64)"
+  },
+  {
+   "name": "ask",
+   "class": "source",
+   "params": [
+    "u64",
+    "u64"
+   ],
+   "returns": "u64",
+   "reads": null,
+   "writes": null,
+   "signature": "source(u64,u64) -> u64"
+  }
+ ],
+ "data": [
+  {
+   "name": "ut_words",
+   "offset": 3184,
+   "length": 2561
+  }
+ ]
+}

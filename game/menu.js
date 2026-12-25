@@ -1,161 +1,87 @@
-// The match's Esc menu (arena-native-smoke.cpp WindowInput: menu_count, menu_activate, the
-// keys and clicks of arena_window_proc while paused, and the menu drawing of interactive_loop):
-// MATCH MENU (Resume, Travel, Settings, Leave Match), TRAVEL (the map's four places, Back),
-// SETTINGS (Video, Controls, Audio, Back) and their pages, drawn into the HUD as native does
-// (veil, panel, large-font rows, a cyan marker, the hint or the last notice).
-// Browser addition: a LAN host's MATCH MENU has "Invite players" before Leave Match (a page cannot
-// listen on a port: each joining player needs an invite code; game/lan.js).
+// The match's Esc menu (arena-native-smoke.cpp WindowInput: menu_count, menu_activate, the keys
+// and clicks of arena_window_proc while paused, and the menu drawing of interactive_loop).
+// r221: the menu is the Mosaic PLATFORM module chads-menu (platform/chads-menu.hlir, from
+// build/gen_menu.py): its pages and rows, what a key, a click or a typed digit does, how each
+// setting steps, its words and its drawing. This file keeps the menu's state between runs, turns
+// a key event into the module's numbers, and carries out the module's four platform calls:
+// hud_fill and hud_text (drawing into the HUD), setting (a setting takes a value) and ask (resume,
+// leave, invite, travel, save, apply). The JavaScript it replaces is tools/reference/menu_r219.js.
 import * as video from "./settings.js";
+import { MosaicInstance } from "../engine/mosaic.js";
+import { instantiate } from "../engine/chads-menu.bindings.js";
+import { shipped } from "./shipped.js";
 
 export const PAGE = { Main: 0, Travel: 1, Settings: 2, Video: 3, Controls: 4, Audio: 5 };
-const HEADINGS = ["MATCH MENU", "TRAVEL", "SETTINGS", "VIDEO SETTINGS", "CONTROLS", "AUDIO"];
-const ORIGINAL = ["Home Base", "Central District", "Grand Galleria", "Lakeside"];
-const ANNEX = ["Plaza", "Motor Pool", "Range", "Gate"];
-const SQUARE = ["Gate", "Square", "Council", "Inn"];
+export const NOTICE = { none: 0, alive: 6, occupied: 7 };
+const KEYS = { Enter: 1, NumpadEnter: 1, Escape: 2, Backspace: 3, KeyQ: 4, ArrowUp: 5, KeyW: 5, ArrowDown: 6, KeyS: 6, Space: 7 };
+const SETTINGS = ["fps", "fullscreen", "mouse_x", "mouse_y", "invert_x", "invert_y", "camera", "scope_fov", "scope_sensitivity",
+                  "master_volume", "music_volume", "effects_volume"];
+const TRUTHS = new Set(["fullscreen", "invert_x", "invert_y"]);
+const CHANGES = [null, "controls", "fps", "fullscreen", "camera", "scope", "audio"];
+const SIZE = 1904, MENU = 222 * 8;
+
+const files = await shipped("chads-menu");
+const fromUtf8 = new TextDecoder(), line = new Uint8Array(2560);
+let active = null;                                   // the menu whose run is in progress
+const platform = instantiate(files.module, {
+  hud_fill: (x, y, right, low, paint) => { active.hud.fill(x, y, right, low, paint % 16777216, Math.floor(paint / 16777216)); },
+  hud_text: (x, y, right, low, look, cells) => {     // cells: tx_buf, one byte in each 8-byte record
+    const bytes = Math.floor(look / 4294967296), low32 = look % 4294967296;
+    for (let k = 0; k < bytes; ++k) line[k] = cells[8 * k];
+    active.hud.text(fromUtf8.decode(line.subarray(0, bytes)), x, y, right, low, low32 % 16777216, Math.floor(low32 / 33554432) % 4, Math.floor(low32 / 16777216) % 2);
+  },
+  setting: (which, value) => { const key = SETTINGS[which]; active.host.settings[key] = TRUTHS.has(key) ? value === 1 : value; },
+  ask: (what, value) => {
+    const host = active.host;
+    if (what === 4) return host.travel(value) ? 1 : 0;
+    if (what === 5) return video.save(host.settings) ? 1 : 0;
+    if (what === 7) return 1;          // the display: a page changes it when the setting is applied
+    // The rest may open or close screens: done when the module's run has returned.
+    active.after.push(what === 1 ? () => host.resume() : what === 2 ? () => host.quit() : what === 3 ? () => host.invite() : () => host.apply(CHANGES[value]));
+    return 0;
+  },
+}, { reads: "view" });
+const body = new MosaicInstance(files.module, files.meta, platform.exports);
+export const menuStats = { runs: 0, refused: 0 };
 
 export class MatchMenu {
   // host: { settings, apply(changed), resume(), quit(), travel(to) -> bool, mapId(), replay(), camera(), scopeFov(),
   //         invite() (optional: a LAN host's invite screen), lanHost() -> bool }
-  constructor(host) { this.host = host; this.page = PAGE.Main; this.selected = 0; this.notice = ""; this.editSensitivity = -1; this.editDigits = ""; }
+  constructor(host) { this.host = host; this.page = PAGE.Main; this.selected = 0; this.noticeCode = 0; this.editSensitivity = -1; this.editDigits = ""; this.hud = null; this.after = []; }
   inviting() { return !!(this.host.lanHost && this.host.lanHost()); }
-  count() { return this.page === PAGE.Main ? (this.inviting() ? 5 : 4) : this.page === PAGE.Settings ? 4 : this.page === PAGE.Travel ? 5 : this.page === PAGE.Video ? 3 : this.page === PAGE.Controls ? 8 : 4; }
-  rowTop() { return this.page === PAGE.Controls ? 207 : 237; }
-  rowPitch() { return this.page === PAGE.Controls ? 38 : 44; }
-  rowHeight() { return this.page === PAGE.Controls ? 34 : 36; }
-  editable(row) { return this.page === PAGE.Controls && (row === 0 || row === 1 || row === 6); }
-  open() { this.page = PAGE.Main; this.selected = 0; this.notice = ""; this.editSensitivity = -1; this.editDigits = ""; }
-  sensitivityLabel(row, name, value) {
-    return `${name}   ` + (this.editSensitivity === row ? this.editDigits + (Math.floor(performance.now() / 500) % 2 ? "" : "|") : `${value}%`);
-  }
-  saved(changed) {
-    this.notice = video.save(this.host.settings) ? "Settings saved." : "Settings could not be saved.";
-    this.host.apply(changed);
-  }
-  beginEdit(row) { this.editSensitivity = this.selected = row; this.editDigits = ""; this.notice = ""; }
-  commitEdit() {
-    const value = video.sensitivityValue(this.editDigits);
-    if (value === null) { this.notice = "Enter a number from 1 to 400."; return; }
-    const s = this.host.settings;
-    if (this.editSensitivity === 0) s.mouse_x = value;
-    else if (this.editSensitivity === 1) s.mouse_y = value;
-    else s.scope_sensitivity = value;
-    this.editSensitivity = -1; this.editDigits = "";
-    this.saved("controls");
-  }
-  back() {
-    const prior = this.page;
-    this.page = prior === PAGE.Travel || prior === PAGE.Settings ? PAGE.Main : PAGE.Settings;
-    this.selected = prior === PAGE.Travel ? 1 : prior === PAGE.Settings ? 2 : prior === PAGE.Video ? 0 : prior === PAGE.Controls ? 1 : 2;
-    this.notice = "";
-  }
-  activate() {
-    if (this.page === PAGE.Main) {
-      if (this.selected === 0) this.host.resume();
-      else if (this.selected === 1 || this.selected === 2) { this.page = this.selected === 1 ? PAGE.Travel : PAGE.Settings; this.selected = 0; this.notice = ""; }
-      else if (this.selected === 3 && this.inviting()) this.host.invite();
-      else this.host.quit();
-      return;
-    }
-    if (this.page === PAGE.Settings) {
-      if (this.selected === 3) { this.page = PAGE.Main; this.selected = 2; }
-      else { this.page = [PAGE.Video, PAGE.Controls, PAGE.Audio][this.selected]; this.selected = 0; }
-      this.notice = "";
-      return;
-    }
-    if (this.selected === this.count() - 1) {
-      const prior = this.page;
-      this.page = prior === PAGE.Travel ? PAGE.Main : PAGE.Settings;
-      this.selected = prior === PAGE.Travel ? 1 : prior === PAGE.Video ? 0 : prior === PAGE.Controls ? 1 : 2;
-      this.notice = "";
-      return;
-    }
-    if (this.page === PAGE.Travel) {
-      if (this.host.replay()) { this.notice = "No travel in a replay."; return; }
-      if (this.host.travel(this.selected)) this.notice = "Traveling\u2026";
-      return;
-    }
-    const s = this.host.settings;
-    let changed = "controls";
-    if (this.page === PAGE.Video && this.selected === 0) { s.fps = video.nextIn(video.CAPS, s.fps); changed = "fps"; }
-    else if (this.page === PAGE.Video && this.selected === 1) { s.fullscreen = !s.fullscreen; changed = "fullscreen"; }
-    else if (this.page === PAGE.Controls && (this.selected === 0 || this.selected === 1)) {
-      const key = this.selected === 0 ? "mouse_x" : "mouse_y";
-      s[key] = video.nextMouseRate(s[key]);
-    } else if (this.page === PAGE.Controls && this.selected === 2) s.invert_x = !s.invert_x;
-    else if (this.page === PAGE.Controls && this.selected === 3) s.invert_y = !s.invert_y;
-    else if (this.page === PAGE.Controls && this.selected === 4) { s.camera = (this.host.camera() + 1) % 5; changed = "camera"; }
-    else if (this.page === PAGE.Controls && this.selected === 5) { s.scope_fov = video.nextIn(video.SCOPE_FOVS, this.host.scopeFov()); changed = "scope"; }
-    else if (this.page === PAGE.Controls && this.selected === 6) s.scope_sensitivity = video.nextScopeRate(s.scope_sensitivity);
-    else if (this.page === PAGE.Audio) {
-      const key = ["master_volume", "music_volume", "effects_volume"][this.selected];
-      s[key] = video.nextVolume(s[key]); changed = "audio";
-    }
-    this.saved(changed);
-  }
-  // A key while paused; true when the menu took it.
-  key(code, key, first) {
-    if (this.editSensitivity >= 0) {
-      if (first && (code === "Enter" || code === "NumpadEnter")) this.commitEdit();
-      else if (first && code === "Escape") { this.editSensitivity = -1; this.editDigits = ""; this.notice = ""; }
-      else if (code === "Backspace") { this.editDigits = this.editDigits.slice(0, -1); this.notice = ""; }
-      else if (key.length === 1) { this.editDigits = video.appendDigit(this.editDigits, key); this.notice = ""; }
-      return true;
-    }
-    if (!first) return true;
-    if (code === "Escape") { if (this.page !== PAGE.Main) this.back(); else this.host.resume(); return true; }
-    if (code === "KeyQ") { this.host.quit(); return true; }
-    if (code === "ArrowUp" || code === "KeyW" || code === "ArrowDown" || code === "KeyS") {
-      const n = this.count();
-      this.selected = (this.selected + (code === "ArrowUp" || code === "KeyW" ? n - 1 : 1)) % n;
-    } else if (code === "Enter" || code === "NumpadEnter" || code === "Space") this.activate();
+  // One run of the module: op 1 open, 2 a key, 3 a click, 4 a right click, 5 draw.
+  run(op, key = 0, first = 0, ch = 0, x = 0, y = 0) {
+    const d = body.data, s = this.host.settings, word = (k, v) => d.setBigUint64(8 * k, BigInt(v), true);
+    body.bytes.fill(0, 0, SIZE);
+    word(3, this.inviting() ? 1 : 0); word(4, this.host.mapId()); word(5, s.fps); word(6, s.fullscreen ? 1 : 0); word(7, s.mouse_x); word(8, s.mouse_y);
+    word(9, s.invert_x ? 1 : 0); word(10, s.invert_y ? 1 : 0); word(11, this.host.camera() + 1); word(12, this.host.scopeFov());
+    word(13, s.scope_sensitivity); word(14, s.master_volume); word(15, s.music_volume); word(16, s.effects_volume);
+    word(17, this.editSensitivity + 1); word(18, Math.floor(performance.now() / 500) % 2 === 0 ? 1 : 0);
+    word(27, this.editDigits.length);
+    for (let k = 0; k < this.editDigits.length; ++k) body.bytes[240 + k] = this.editDigits.charCodeAt(k);
+    const m = (k, v) => d.setBigUint64(MENU + 8 * k, BigInt(v), true);
+    m(0, op); m(1, key); m(2, first ? 1 : 0); m(3, ch); m(4, this.page); m(5, this.selected); m(6, this.noticeCode); m(7, this.host.replay() ? 1 : 0);
+    d.setFloat64(MENU + 64, x, true); d.setFloat64(MENU + 72, y, true); m(10, s.camera); m(11, s.scope_fov);
+    active = this; this.after = [];
+    const r = body.runLength(SIZE);
+    active = null;
+    ++menuStats.runs;
+    if (r.halt) { ++menuStats.refused; return false; }
+    const out = (k) => Number(d.getBigUint64(body.outputBase + 8 * k, true));
+    this.page = out(0); this.selected = out(1); this.editSensitivity = out(2) - 1; this.noticeCode = out(3);
+    let digits = "";
+    for (let k = 0; k < out(4); ++k) digits += String.fromCharCode(out(5 + k));
+    this.editDigits = digits;
+    const after = this.after; this.after = [];
+    for (const f of after) f();
     return true;
   }
+  open() { this.run(1); }
+  // A key while paused; true when the menu took it.
+  key(code, key, first) { this.run(2, KEYS[code] || 0, first, key.length === 1 ? key.charCodeAt(0) : 0); return true; }
   // Left button up (x, y on the 1200 x 675 canvas).
-  click(x, y) {
-    if (this.editSensitivity >= 0) { this.editSensitivity = -1; this.editDigits = ""; return; }
-    const row = Math.floor((y - this.rowTop()) / this.rowPitch());
-    if (x >= 417 && x <= 783 && y >= this.rowTop() && row >= 0 && row < this.count()
-        && y < this.rowTop() + row * this.rowPitch() + this.rowHeight()) { this.selected = row; this.activate(); }
-  }
-  rightClick(x, y) {
-    if (this.page !== PAGE.Controls) return;
-    const row = Math.floor((y - this.rowTop()) / this.rowPitch());
-    if (x >= 417 && x <= 783 && y >= this.rowTop() && this.editable(row)
-        && y < this.rowTop() + row * this.rowPitch() + this.rowHeight()) this.beginEdit(row);
-  }
-  label(row) {
-    const s = this.host.settings;
-    if (this.page === PAGE.Main) return (this.inviting() ? ["Resume", "Travel", "Settings", "Invite players", "Leave Match"] : ["Resume", "Travel", "Settings", "Leave Match"])[row];
-    if (this.page === PAGE.Settings) return ["Video", "Controls", "Audio", "Back"][row];
-    if (this.page === PAGE.Travel) {
-      const map = this.host.mapId();
-      return row === 4 ? "Back" : map === 1 ? ORIGINAL[row] : map === 2 || map === 5 ? ANNEX[row] : map === 6 ? SQUARE[row] : `Base ${row + 1}`;
-    }
-    if (this.page === PAGE.Video && row === 0) return `Frame cap   ${s.fps} FPS`;
-    if (this.page === PAGE.Video && row === 1) return s.fullscreen ? "Display   Fullscreen" : "Display   Windowed";
-    if (this.page === PAGE.Controls) {
-      if (row === 0) return this.sensitivityLabel(0, "Mouse X", s.mouse_x);
-      if (row === 1) return this.sensitivityLabel(1, "Mouse Y", s.mouse_y);
-      if (row === 2) return s.invert_x ? "Invert mouse X   On" : "Invert mouse X   Off";
-      if (row === 3) return s.invert_y ? "Invert mouse Y   On" : "Invert mouse Y   Off";
-      if (row === 4) return `Camera distance   ${this.host.camera() + 1}`;      // the live ones (the wheel moves them)
-      if (row === 5) return `Scope view   ${this.host.scopeFov()}`;
-      if (row === 6) return this.sensitivityLabel(6, "Scope sensitivity", s.scope_sensitivity);
-    }
-    if (this.page === PAGE.Audio && row < 3)
-      return ["Master volume   ", "Music volume   ", "Effects volume   "][row] + `${[s.master_volume, s.music_volume, s.effects_volume][row]}%`;
-    return "Back";
-  }
+  click(x, y) { this.run(3, 0, 0, 0, x, y); }
+  rightClick(x, y) { this.run(4, 0, 0, 0, x, y); }
   // Into the HUD (whose body drew nothing: the menu option empties it, as native).
-  draw(hud) {
-    const hintTop = this.rowTop() + this.count() * this.rowPitch() + 12;
-    let ok = hud.fill(0, 0, 1200, 675, 0x050B11, 120) && hud.fill(397, 140, 775, hintTop + 34 + 10, 0x050B11, 232)
-      && hud.text(HEADINGS[this.page], 422, 155, 765, 202, 0xFFF1D6, 0, 1);
-    for (let row = 0; ok && row < this.count(); ++row) {
-      const top = this.rowTop() + row * this.rowPitch();
-      if (row === this.selected) ok = hud.fill(405, top + 4, 411, top + this.rowHeight() - 4, 0x5BD9DE);
-      ok = ok && hud.text(this.label(row), 422, top, 765, top + this.rowHeight(), row === this.selected ? 0x6FE7EA : 0xF2EFE0, 0, 1);
-    }
-    return ok && hud.text(this.notice || "Esc Back    Enter Select    Click Select", 410, hintTop, 765, hintTop + 34, 0xFFB455, 0, 0);
-  }
+  draw(hud) { this.hud = hud; const ok = this.run(5); this.hud = null; return ok; }
 }

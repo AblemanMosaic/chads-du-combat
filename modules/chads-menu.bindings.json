@@ -1,0 +1,78 @@
+{
+ "schema": "mosaic.bindings.v1",
+ "section": "mosaic.bindings",
+ "sha256": "3e12c4b57771d9b2357cef664c2239d271dd84a19dd2dcd66a0c74b821734f07",
+ "sha256_of": "the section payload bytes",
+ "payload_bytes": 90,
+ "import_namespace": "mosaic_platform",
+ "version": 1,
+ "effects": "platform",
+ "bindings": [
+  {
+   "name": "hud_fill",
+   "class": "sink",
+   "params": [
+    "u64",
+    "u64",
+    "u64",
+    "u64",
+    "u64"
+   ],
+   "returns": null,
+   "reads": null,
+   "writes": null,
+   "signature": "sink(u64,u64,u64,u64,u64)"
+  },
+  {
+   "name": "hud_text",
+   "class": "sink",
+   "params": [
+    "u64",
+    "u64",
+    "u64",
+    "u64",
+    "u64"
+   ],
+   "returns": null,
+   "reads": {
+    "name": "tx_buf",
+    "offset": 2784,
+    "bytes": 20480,
+    "stride": 8
+   },
+   "writes": null,
+   "signature": "sink(u64,u64,u64,u64,u64) reads"
+  },
+  {
+   "name": "setting",
+   "class": "sink",
+   "params": [
+    "u64",
+    "u64"
+   ],
+   "returns": null,
+   "reads": null,
+   "writes": null,
+   "signature": "sink(u64,u64)"
+  },
+  {
+   "name": "ask",
+   "class": "source",
+   "params": [
+    "u64",
+    "u64"
+   ],
+   "returns": "u64",
+   "reads": null,
+   "writes": null,
+   "signature": "source(u64,u64) -> u64"
+  }
+ ],
+ "data": [
+  {
+   "name": "ut_words",
+   "offset": 2064,
+   "length": 720
+  }
+ ]
+}

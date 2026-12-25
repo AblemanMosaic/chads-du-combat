@@ -20,11 +20,12 @@ import { worldRecords, hudMap, wireSnapshot, MAP_KEYS, MAP_TITLES, WIRE_BYTES, P
 import { ReplayScan, snapOf, lround } from "./stats.js";
 import { highlightBanner, replayBanner, watchingBanner, noHighlights, panelWords } from "./words.js";
 import { KillCam, statsRows } from "./killcam.js";
-import { MatchMenu } from "./menu.js";
+import { MatchMenu, NOTICE } from "./menu.js";
 import { Prediction } from "./motion.js";
 import { Title, Reel } from "./title.js";
 import * as video from "./settings.js";
 import * as contacts from "./contacts.js";
+import { say, P, contactWords, uiStats } from "./uitext.js";
 import { Music } from "./music.js";
 import { Invite, Joiner, WindowsLink, windowsAddress, forwardAnswer, codeFromText, testConnection, connectionText } from "./lan.js";
 import { LanScreens } from "./lanui.js";
@@ -75,14 +76,14 @@ title = new Title(titleCanvas, reel, {
   replays: async (n) => (await booted, (await listReplays()).slice(0, n)),
   settings: (s, changed) => { S.settings = s; applySettings(changed); },
   quit: () => {
-    statusLine.textContent = "Closed. Press a key or click to return to the title.";
+    statusLine.textContent = say(P.closed_press_a_key_or);
     S.musicBeforeQuit = music.playing; music.play(null);          // native: music.stop() as the title closes
   },
   join: () => openJoin(),
   testConnection: async () => connectionText(await testConnection()),
 });
 S.title = title;
-reel.load("assets/title-reel-web.pack").catch((e) => { statusLine.textContent = "The title reel could not load: " + e.message; });
+reel.load("assets/title-reel-web.pack").catch((e) => { statusLine.textContent = say(P.the_title_reel_could_not) + e.message; });
 
 // --- music (music.js): the title's music button; the tracks follow the screens after that ------
 const music = new Music();
@@ -97,7 +98,7 @@ for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, (e)
 function showMusicState() {
   const on = music.playing;
   musicButton.setAttribute("aria-pressed", on ? "true" : "false");
-  const name = on ? "Stop music" : "Play music";
+  const name = on ? say(P.stop_music) : say(P.play_music);
   musicButton.setAttribute("aria-label", name); musicButton.title = name;
   musicButton.hidden = S.phase !== "title";
 }
@@ -120,7 +121,7 @@ S.lanScreens = lanScreens;
 
 async function boot() {
   const t0 = performance.now();
-  statusLine.textContent = "Loading the Mosaic modules and the arena packs...";
+  statusLine.textContent = say(P.loading_the_mosaic_modules_and);
   const names = ["world-match-web", "world-match-tiles", "world-view", "chads-hud-layout", "chads-mix", "arena-input", "world-motion", "chads-sound-cues"];
   const [bins, metas, worlds, visual, cast, manifest] = await Promise.all([
     Promise.all(names.map((n) => fetchBytes(`modules/${n}.wasm`))),
@@ -166,7 +167,7 @@ async function boot() {
   await waitFor("ready");
   S.metrics.bootMs = Math.round(performance.now() - t0);
   applySettings("all");
-  statusLine.textContent = `Ready (${S.metrics.bootMs} ms).`;
+  statusLine.textContent = say(P.ready_ms, S.metrics.bootMs);
 }
 
 const waiters = new Map();
@@ -177,14 +178,14 @@ function onWorker(e) {
   const w = waiters.get(m.type);
   if (w) { waiters.delete(m.type); w.resolve(m); }
   if (m.type === "error") {
-    statusLine.textContent = "Engine stopped: " + m.message.split("\n")[0];
+    statusLine.textContent = say(P.engine_stopped) + m.message.split("\n")[0];
     console.error(m.message);
     for (const x of waiters.values()) x.reject(new Error(m.message));
     waiters.clear();
   } else if (m.type === "progress") {
-    statusLine.textContent = m.stage === "tiles" ? `Building the bots' sight tiles in Mosaic... ${(100 * m.fraction).toFixed(0)}%`
-      : m.stage === "scan" ? `Reading the replay's highlights... ${(100 * m.fraction).toFixed(0)}%`
-      : `Seeking... ${(100 * m.fraction).toFixed(0)}%`;
+    statusLine.textContent = m.stage === "tiles" ? say(P.building_the_bots_sight_tiles, (100 * m.fraction).toFixed(0))
+      : m.stage === "scan" ? say(P.reading_the_replay_s_highlights, (100 * m.fraction).toFixed(0))
+      : say(P.seeking, (100 * m.fraction).toFixed(0));
   } else if (m.type === "snapshot") onSnapshot(m);
   else if (m.type === "events") {
     for (const ev of m.events) S.events.push(ev);
@@ -192,8 +193,8 @@ function onWorker(e) {
   else if (m.type === "replay-end") { S.replayEnd = true; checkReplayEnd(); }
   else if (m.type === "tiles-digest") S.tilesInfo.builtSha256 = m.sha256;
   else if (m.type === "peer-seat") hostPeerSeat(m.id, m.seat);
-  else if (m.type === "peer-full") hostPeerRefuse(m.id, "The match is full.");
-  else if (m.type === "peer-timeout" || m.type === "peer-bad") hostPeerEnd(m.id, m.type === "peer-bad" ? "sent a bad control line" : "timed out");
+  else if (m.type === "peer-full") hostPeerRefuse(m.id, say(P.the_match_is_full));
+  else if (m.type === "peer-timeout" || m.type === "peer-bad") hostPeerEnd(m.id, m.type === "peer-bad" ? say(P.sent_a_bad_control_line) : say(P.timed_out));
 }
 
 // --- settings (chads_video::Settings in localStorage), applied at once ------------------------
@@ -247,7 +248,7 @@ function onSnapshot(m) {
   if (S.travelPending && w.getUint32(12, true) >= S.travelPress) {
     S.travelPending = false; S.travelTo = -1;
     if (w.getInt32(20, true) === 1) closeMenu();
-    else menu.notice = w.getInt32(20, true) === 2 ? "Be alive, on foot, and grounded." : "The arrival area is occupied.";
+    else menu.noticeCode = w.getInt32(20, true) === 2 ? NOTICE.alive : NOTICE.occupied;
   }
   // Taking a seat: in the bot's body now, the controls start from where it faces.
   if (S.seatRequest >= 0 && own === S.seatRequest && !ownBot) {
@@ -409,7 +410,7 @@ function drawFrame(now) {
   } else if (watchView) prediction.ready = false;
   const scope = S.rightAim && cam.weapon === 4 && !watchView ? S.scopeFov : 0;
   const composed = view.compose(rendered, yaw, pitch, scope, S.cameraIndex, W, H);
-  if (composed.status) { statusLine.textContent = `view refused (${composed.status})`; return; }
+  if (composed.status) { statusLine.textContent = say(P.view_refused, composed.status); return; }
   const fx = fxSprites(rendered, composed.frame.eye, yaw, pitch, delay, rows) || { count: 0, alphaCount: 0 };
   hud.watchMode = killcam.active ? 3 : !live ? 2 : S.watching ? 1 : 0;
   const aligned = Math.abs(remainder(cam.heading - cam.yaw, TAU)) < .025 && Math.abs(cam.aimPitch - cam.pitch) < .025;
@@ -454,23 +455,21 @@ function overlay(wire, live) {
   S.talkNear = contacts.nearest(map, slot, self);
   if (S.talkOpen >= 0 && S.talkOpen !== S.talkNear) S.talkOpen = -1;
   if (S.talkOpen < 0) S.talkLine = null;
-  else if (!S.talkLine) S.talkLine = contacts.line(map, S.talkOpen);
+  else if (!S.talkLine) S.talkLine = contactWords(contacts.wordSet(map), S.talkOpen, 2);
   if (!S.paused && S.talkOpen >= 0 && S.talkLine) {
-    const c = contacts.people(map)[S.talkOpen];
     hud.fill(300, 392, 900, 506, 0x0A1116, 235);
-    hud.text(`${c[0]}  \u00b7  ${c[1]}`, 316, 398, 884, 428, 0xFFB455, 1, 0);
+    hud.text(contactWords(contacts.wordSet(map), S.talkOpen, 0), 316, 398, 884, 428, 0xFFB455, 1, 0);
     wrapText(S.talkLine, 316, 430, 884, 480, 0xFFF1D6);
-    hud.text("E  Close", 316, 478, 884, 502, 0x9FB4BF, 1, 0);
+    hud.text(say(P.e_close), 316, 478, 884, 502, 0x9FB4BF, 1, 0);
   } else if (!S.paused && S.talkNear >= 0) {
-    const c = contacts.people(map)[S.talkNear];
     hud.fill(400, 440, 800, 474, 0x0A1116, 220);
-    hud.text(`E  Talk to ${c[0]}  \u00b7  ${c[1]}`, 408, 443, 792, 471, 0xFFF1D6, 1, 0);
+    hud.text(contactWords(contacts.wordSet(map), S.talkNear, 1), 408, 443, 792, 471, 0xFFF1D6, 1, 0);
   }
   if (!S.paused && killcam.statsOpen && !killcam.active && live) statsPanel();
-  if (!S.paused) { hud.fill(537, 16, 649, 50, 0x0A1116); hud.text(`${S.fps} FPS`, 545, 19, 641, 45, 0xFFF1D6, 1, 0); }
+  if (!S.paused) { hud.fill(537, 16, 649, 50, 0x0A1116); hud.text(say(P.fps, S.fps), 545, 19, 641, 45, 0xFFF1D6, 1, 0); }
   if (S.mouseMode === 2) {
     hud.fill(0, 0, 1200, 40, 0x0A1116);
-    hud.text("Chads du Combat: Part Deux  \u00b7  Drag to move window  \u00b7  ` to lock", 16, 5, 930, 35, 0xFFB455, 0, 0);
+    hud.text(say(P.chads_du_combat_part_deux), 16, 5, 930, 35, 0xFFB455, 0, 0);
   }
   if (S.paused) menu.draw(hud);
 }
@@ -582,7 +581,7 @@ function releaseLock() {
 
 // --- the title's outcomes -------------------------------------------------------------------
 const booted = boot();
-booted.catch((e) => { statusLine.textContent = "Could not load: " + e.message; console.error(e); });
+booted.catch((e) => { statusLine.textContent = say(P.could_not_load) + e.message; console.error(e); });
 
 async function play(o) {
   await booted;
@@ -603,7 +602,7 @@ async function prepareMap(m) {
   if (S.tilesLoaded && S.tilesLoaded.has(m)) return;
   let file = null;
   if (how === "prebuilt") {
-    statusLine.textContent = `Loading ${MAP_TITLES[m]}'s sight tiles...`;
+    statusLine.textContent = say(P.loading_s_sight_tiles, MAP_TITLES[m]);
     file = await fetchBytes(`data/tiles/${MAP_KEYS[m]}.tiles`);
     const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", file))].map((b) => b.toString(16).padStart(2, "0")).join("");
     if (digest !== tilesManifest[MAP_KEYS[m]].sha256) throw new Error("tile file differs from the verified build");
@@ -634,8 +633,8 @@ function resetMatch(cfg, kind) {
   if (view.map !== cfg.map) view.load(cfg.map, records[cfg.map]);
   prediction.load(cfg.map, records[cfg.map]);
   S.mode = kind === "replay" ? "replay" : kind === "client" ? "client" : cfg.watch ? "battle" : "arena";
-  S.label = kind === "replay" ? "Replay" : kind === "client" ? `LAN ${MAP_TITLES[cfg.map]}  \u00b7  joined`
-    : `${cfg.lan ? "LAN host" : "Browser"} ${MAP_TITLES[cfg.map]}${cfg.skill === 1 ? "  \u00b7  Easy bots" : cfg.skill === 2 ? "  \u00b7  Hard bots" : ""}`;
+  S.label = kind === "replay" ? say(P.replay) : kind === "client" ? say(P.lan_joined, MAP_TITLES[cfg.map])
+    : say(cfg.lan ? P.lan_host_label : P.browser_label, MAP_TITLES[cfg.map], cfg.skill === 1 ? say(P.easy_bots) : cfg.skill === 2 ? say(P.hard_bots) : "");
   S.events = []; S.hashes = []; S.current = S.prior = null; S.watchSeat = -1; S.seatRequest = -1; S.takePending = false;
   S.verified = null; S.verifiedChecks = 0; S.replayEnd = false; S.speedStep = 0; S.speed = 1; S.replayPaused = false; S.dryPress = 0xffffffff;
   S.highlightPlaying = -1; S.highlightNoticeUntil = -1; S.replayScan = null; S.paused = false; S.rightAim = S.leftDown = false;
@@ -665,9 +664,9 @@ async function begin(cfg, kind, replay) {
   }
   await started;
   if (kind === "replay" && !replay.scan && S.replayScan) saveReplay({ ...replay, scan: S.replayScan }).catch(() => {});
-  enterPlay(kind === "replay" ? "Replay: ← → player · Space pause · ↑ ↓ speed · , . 10 s · PgUp PgDn 1 min · R restart · H highlights · Esc menu"
-    : cfg.watch ? "Bot Battle: ← → change bot · Space take control · Tab match stats · Esc menu"
-    : "Click the view to aim with the mouse (M or ` mouse modes). WASD move · Space jump / jetpack · 1-5 weapons · R reload · E use · Tab stats · Esc menu");
+  enterPlay(kind === "replay" ? say(P.replay_player_space_pause_speed)
+    : cfg.watch ? say(P.bot_battle_change_bot_space)
+    : say(P.click_the_view_to_aim));
   if (kind !== "replay") S.autosave = setInterval(() => persist(false), 5000);
 }
 function enterPlay(help) {
@@ -708,7 +707,7 @@ async function quitMatch(quiet, notice) {
   if (!quiet) {
     title.returned(); titleCanvas.hidden = false;
     if (notice) title.notice = notice;
-    statusLine.textContent = notice || "Match saved as a replay.";
+    statusLine.textContent = notice || say(P.match_saved_as_a_replay);
     titleMusic();                          // back from the match: the title music starts by itself
   }
 }
@@ -735,10 +734,10 @@ function hostSend(m, frameBytes, smoke) {
     // buffer stands in for the socket's.
     if (peer.link.buffered > 1 << 20) { ++peer.held; continue; }
     const wire = wireSnapshot(frameBytes, smoke, m.smokeCount, m.bots, seat);
-    if (!wire) { hostPeerEnd(id, "had no valid snapshot"); continue; }
+    if (!wire) { hostPeerEnd(id, say(P.had_no_valid_snapshot)); continue; }
     const sections = canonical(wire);
     const payload = delta(sections, peer.sent);
-    if (payload.length >= MAX_MESSAGE) { hostPeerEnd(id, "snapshot too large"); continue; }
+    if (payload.length >= MAX_MESSAGE) { hostPeerEnd(id, say(P.snapshot_too_large)); continue; }
     peer.link.send(wireFrame(FRAME_SNAPSHOT, payload));
     peer.sent = sections; ++peer.seq;
     peer.log.push([peer.seq, m.tick, fnv32(pack(sections))]);
@@ -748,7 +747,7 @@ function hostSend(m, frameBytes, smoke) {
 function hostPeerSeat(id, seat) {
   const peer = S.lan && S.lan.peers.get(id);
   if (!peer) return;
-  peer.seat = seat; peer.state = `seat ${seat + 1}`;
+  peer.seat = seat; peer.state = say(P.seat, seat + 1);
   if (lanScreens.mode === "host") lanScreens.refresh();
 }
 function hostPeerRefuse(id, error) {           // native: a notice frame, then the link closes
@@ -757,13 +756,13 @@ function hostPeerRefuse(id, error) {           // native: a notice frame, then t
   peer.link.send(wireFrame(FRAME_NOTICE, new TextEncoder().encode(`{"protocol": "cgpn-ffa-13", "error": "${error}"}`)));
   setTimeout(() => peer.link.end(), 300);
   S.lan.peers.delete(id);
-  if (lanScreens.mode === "host") { lanScreens.refresh(); lanScreens.status(`A player was refused: ${error}`); }
+  if (lanScreens.mode === "host") { lanScreens.refresh(); lanScreens.status(say(P.a_player_was_refused, error)); }
 }
 function hostPeerEnd(id, why) {
   const peer = S.lan && S.lan.peers.get(id);
   if (!peer) return;
   peer.link.end();
-  if (lanScreens.mode === "host") lanScreens.status(`${peer.name} left (${why}).`);
+  if (lanScreens.mode === "host") lanScreens.status(say(P.left, peer.name, why));
 }
 function hostCloseAll() {
   if (!S.lan) return;
@@ -777,10 +776,10 @@ function hostAttach(invite) {
     if (!S.lan || S.phase !== "playing") { link.end(); return; }
     invite.closeSignal();
     if (S.lan.invite === invite) S.lan.invite = null;
-    const peer = { id, link, seat: -1, sent: null, seq: 0, held: 0, log: [], name: `Player ${++S.lan.names}`, state: "joining", lines: 0 };
+    const peer = { id, link, seat: -1, sent: null, seq: 0, held: 0, log: [], name: say(P.player, ++S.lan.names), state: "joining", lines: 0 };
     S.lan.peers.set(id, peer);
     worker.postMessage({ type: "peer-join", id });
-    if (lanScreens.mode === "host") { lanScreens.refresh(); lanScreens.status(`${peer.name} connected${link.kind === "same-device" ? " (same-device link)" : ""}.`); lanScreens.reinvite(); }
+    if (lanScreens.mode === "host") { lanScreens.refresh(); lanScreens.status(say(P.connected, peer.name, link.kind === "same-device" ? say(P.same_device_link) : "")); lanScreens.reinvite(); }
   };
   let pending = "";
   link.onmessage = (data) => {
@@ -802,13 +801,13 @@ function hostAttach(invite) {
     if (!peer) {
       // r212: the answer was taken but no link opened (the browser gives up after about 15 s).
       if (link.failed && invite.state === "connecting" && S.lan.invite === invite && lanScreens.mode === "host") {
-        lanScreens.reinvite().then(() => lanScreens.status("That player could not connect: no direct route between your two networks (a strict network on one side). Both of you can run Multiplayer \u00b7 Test connection. A new invite is ready."));
+        lanScreens.reinvite().then(() => lanScreens.status(say(P.that_player_could_not_connect)));
       }
       return;
     }
     S.lan.peers.delete(id);
     worker.postMessage({ type: "peer-drop", id });
-    if (lanScreens.mode === "host") { lanScreens.refresh(); lanScreens.status(`${peer.name} left; a bot plays on in a Bot Battle.`); }
+    if (lanScreens.mode === "host") { lanScreens.refresh(); lanScreens.status(say(P.left_a_bot_plays_on, peer.name)); }
   };
 }
 function openInvite() {
@@ -821,10 +820,10 @@ function openInvite() {
       S.lan.invite = invite;
       hostAttach(invite);
       const code = await invite.make();
-      invite.offerSameDevice((err, how) => { if (lanScreens.mode !== "host") return; if (err) lanScreens.status(String(err.message || err)); else lanScreens.status(how === "link" ? "Answer link received: connecting\u2026" : "Answer received from a tab of this browser: connecting\u2026"); });
+      invite.offerSameDevice((err, how) => { if (lanScreens.mode !== "host") return; if (err) lanScreens.status(String(err.message || err)); else lanScreens.status(how === "link" ? say(P.answer_link_received_connecting) : say(P.answer_received_from_a_tab)); });
       return code;
     },
-    accept: async (code) => { if (!S.lan.invite) throw new Error("Make a new invite first."); await S.lan.invite.accept(code); },
+    accept: async (code) => { if (!S.lan.invite) throw new Error(say(P.make_a_new_invite_first)); await S.lan.invite.accept(code); },
     players: () => (S.lan ? [...S.lan.peers.values()].map((p) => ({ name: p.name, state: p.state })) : []),
     test: async () => connectionText(await testConnection()),
     done: () => {},
@@ -845,16 +844,16 @@ function openJoin(prefill = "") {
         joiner = { link, cancel: () => link.end() };
         clientAttach(link, status);
         link.onclose = () => clientLost(S.pendingClient || S.client || { ended: true },
-          link.failed && !link.received ? `No Windows host answered at ${windows}. Check the address on the host's Multiplayer screen, and that Windows Firewall allows the game.` : "The connection to the host was lost.");
-        status(`Connecting to the Windows host at ${windows}\u2026`);
+          link.failed && !link.received ? say(P.no_windows_host_answered_at, windows) : say(P.the_connection_to_the_host));
+        status(say(P.connecting_to_the_windows_host, windows));
         return null;
       }
       joiner = new Joiner();
       clientAttach(joiner.link, status);
       if (!code) {
         joiner.sameDevice((what, err) => {
-          if (what === "answered") status("Answered a host tab of this browser: connecting\u2026");
-          else if (what === "fallback-asked") status("WebRTC did not connect between the tabs: using the same-device link\u2026");
+          if (what === "answered") status(say(P.answered_a_host_tab_of));
+          else if (what === "fallback-asked") status(say(P.webrtc_did_not_connect_between));
           else if (what === "error") status(String(err && err.message || err));
         });
         return null;
@@ -863,8 +862,8 @@ function openJoin(prefill = "") {
       // r212: the first retry is 15 s without a reply from the host, then one every 8 s (Joiner.retry).
       waiting.onretry = (n) => {
         if (joiner !== waiting || S.client) return;
-        status(n < 8 ? "Send your answer back to the host: Copy link gives a link the host only has to open. Still waiting for the host\u2026"
-                     : "Still waiting for the host to open your answer. If they already have, your two networks cannot connect directly (a strict network on one side): both of you can run Multiplayer \u00b7 Test connection.");
+        status(n < 8 ? say(P.send_your_answer_back_to_2)
+                     : say(P.still_waiting_for_the_host));
       };
       return joiner.answer(code);
     },
@@ -880,11 +879,11 @@ function openedByLink() {
   history.replaceState(null, "", location.pathname + location.search);
   if (m[1] === "join") { booted.then(() => openJoin(m[2])); return; }
   booted.then(async () => {
-    lanScreens.notice("ANSWER LINK", "Handing the answer to your hosting tab\u2026");
+    lanScreens.notice(say(P.answer_link), say(P.handing_the_answer_to_your));
     const taken = await forwardAnswer(m[2]);
     if (lanScreens.mode === "notice") lanScreens.status(taken
-      ? "Your hosting tab took the answer and is connecting the player. You can close this tab."
-      : "No tab of this browser is waiting with an invite. Open this link in the browser that hosts the match, with its invite still showing, or paste the answer code on the host's Invite players screen.");
+      ? say(P.your_hosting_tab_took_the)
+      : say(P.no_tab_of_this_browser));
   });
 }
 openedByLink();
@@ -894,12 +893,12 @@ function clientAttach(link, status) {
               lastSent: 0, log: [], started: false, bytes: 0, ended: false, heartbeat: 0 };
   S.pendingClient = c;
   link.onopen = () => {
-    status && status(`Connected${link.kind === "same-device" ? " (same-device link)" : ""}: waiting for the host's first snapshot\u2026`);
+    status && status(say(P.connected_waiting_for_the_host, link.kind === "same-device" ? say(P.same_device_link) : ""));
     c.heartbeat = setInterval(() => { if (performance.now() - c.lastSent > 250) clientSend(null, performance.now(), c); }, 100);
     clientSend(null, performance.now(), c);
   };
   link.onmessage = (data) => clientReceive(c, data);
-  link.onclose = () => clientLost(c, "The connection to the host was lost.");
+  link.onclose = () => clientLost(c, say(P.the_connection_to_the_host));
 }
 function clientReceive(c, data) {
   if (c.ended || typeof data === "string") return;
@@ -908,18 +907,18 @@ function clientReceive(c, data) {
   const joined = new Uint8Array(c.rx.length + bytes.length);
   joined.set(c.rx); joined.set(bytes, c.rx.length);
   const r = wireFrames(joined);
-  if (!r) return clientLost(c, "Incompatible arena protocol.");
+  if (!r) return clientLost(c, say(P.incompatible_arena_protocol));
   c.rx = r.rest.slice();
   for (const f of r.found) {
     if (f.kind === FRAME_NOTICE) {
-      let error = "The host refused the link.";
+      let error = say(P.the_host_refused_the_link);
       try { error = JSON.parse(new TextDecoder().decode(f.payload)).error || error; } catch { /* keep */ }
       return clientLost(c, error);
     }
-    if (f.kind !== FRAME_SNAPSHOT) return clientLost(c, "Incompatible arena protocol.");
+    if (f.kind !== FRAME_SNAPSHOT) return clientLost(c, say(P.incompatible_arena_protocol));
     const sections = undelta(f.payload, c.base);
     const wire = sections && snapshotOf(sections);
-    if (!wire) return clientLost(c, "The host sent a malformed snapshot.");
+    if (!wire) return clientLost(c, say(P.the_host_sent_a_malformed));
     c.base = sections; ++c.seq;
     const now = performance.now();
     if (!c.firstAt) c.firstAt = now;
@@ -943,7 +942,7 @@ async function startClient(c, wire) {
   resetMatch({ map: w.getUint32(0, true), mode: w.getUint32(52, true), joined: 1, kind: "joined" }, "client");
   S.lan = null;
   lanScreens.onclose = null; lanScreens.close();
-  enterPlay("Joined the game. Click the view to aim (M or ` mouse modes). WASD move · Space jump / jetpack · 1-5 weapons · Tab stats · Esc menu");
+  enterPlay(say(P.joined_the_game_click_the));
   onSnapshot({ wire, tick: 0, local: w.getUint32(4, true), bots: w.getUint32(10224, true), started: true });
   S.autosave = setInterval(() => persist(false), 5000);
 }

@@ -7,6 +7,7 @@
 //   HOST GAME (the LAN host's "Invite players"): the invite code for the next player, the box for
 //     their answer code, the players in the match.
 import { inviteLink, answerLink, codeFromText } from "./lan.js";
+import { say, P } from "./uitext.js";
 const $ = (id) => document.getElementById(id);
 
 function el(tag, attrs = {}, ...children) {
@@ -41,9 +42,9 @@ export class LanScreens {
   copyButton(area) {
     const b = el("button", { class: "row-button", type: "button", onclick: async () => {
       area.select();
-      try { await navigator.clipboard.writeText(area.value); b.textContent = "Copied"; } catch { document.execCommand && document.execCommand("copy"); b.textContent = "Copied"; }
-      setTimeout(() => { b.textContent = "Copy"; }, 1500);
-    } }, "Copy");
+      try { await navigator.clipboard.writeText(area.value); b.textContent = say(P.copied); } catch { document.execCommand && document.execCommand("copy"); b.textContent = say(P.copied); }
+      setTimeout(() => { b.textContent = say(P.copy); }, 1500);
+    } }, say(P.copy));
     return b;
   }
 
@@ -54,14 +55,14 @@ export class LanScreens {
       if (!/^CDC[IA]1-/.test(code)) return;
       const link = toLink(code);
       try { await navigator.clipboard.writeText(link); } catch { const t = area.value; area.value = link; area.select(); document.execCommand && document.execCommand("copy"); area.value = t; }
-      b.textContent = "Copied"; setTimeout(() => { b.textContent = label; }, 1500);
+      b.textContent = say(P.copied); setTimeout(() => { b.textContent = label; }, 1500);
     } }, label);
     return b;
   }
   // A plain message with one button (the tab an answer link opened).
   notice(heading, text, onclose) {
     this.show("notice");
-    const ok = el("button", { class: "primary", type: "button" }, "OK");
+    const ok = el("button", { class: "primary", type: "button" }, say(P.ok));
     const body = el("p", { class: "hint", id: "lanHint" }, text);
     ok.addEventListener("click", () => { this.close(); onclose && onclose(); });
     this.panel.replaceChildren(el("h2", { id: "lanHeading" }, heading), body, el("div", { class: "buttons" }, ok));
@@ -73,34 +74,34 @@ export class LanScreens {
   // actions: connect(code) -> Promise<answerCode> (code "" = same device), cancel()
   join(actions, prefill = "") {
     this.show("join");
-    const hint = el("p", { class: "hint", id: "lanHint" }, "Paste the invite link or code a browser host sends you, or type a Windows host's browser address (shown on its Multiplayer screen, e.g. 192.168.1.5). Leave the box empty to join a host in another tab of this browser.");
-    const code = el("textarea", { id: "joinCode", class: "code", rows: "2", spellcheck: "false", autocomplete: "off", "aria-label": "The host's invite code or Windows address", placeholder: "CDCI1-\u2026  or  192.168.1.5" });
-    const answer = el("textarea", { id: "joinAnswer", class: "code", rows: "3", readonly: "", "aria-label": "Your answer code for the host" });
+    const hint = el("p", { class: "hint", id: "lanHint" }, say(P.paste_the_invite_link_or));
+    const code = el("textarea", { id: "joinCode", class: "code", rows: "2", spellcheck: "false", autocomplete: "off", "aria-label": say(P.the_host_s_invite_code), placeholder: say(P.cdci1_or_192_168_1) });
+    const answer = el("textarea", { id: "joinAnswer", class: "code", rows: "3", readonly: "", "aria-label": say(P.your_answer_code_for_the) });
     const answerRow = el("div", { class: "answer", hidden: "" },
-      el("div", { class: "label" }, "Your answer \u00b7 send it back to the host"),
-      el("div", { class: "pair" }, answer, this.linkButton(answer, answerLink, "Copy link")));
-    const connect = el("button", { class: "primary", type: "button" }, "Connect");
-    const back = el("button", { class: "plain", type: "button" }, "Back");
+      el("div", { class: "label" }, say(P.your_answer_send_it_back)),
+      el("div", { class: "pair" }, answer, this.linkButton(answer, answerLink, say(P.copy_link))));
+    const connect = el("button", { class: "primary", type: "button" }, say(P.connect));
+    const back = el("button", { class: "plain", type: "button" }, say(P.back));
     let busy = false;
     connect.addEventListener("click", async () => {
       if (busy) return;
       busy = true; connect.disabled = true; code.readOnly = true;
-      hint.textContent = code.value.trim() ? (/^(wss?:|[\d\[]|localhost)/i.test(code.value.trim()) ? "Connecting\u2026" : "Making your answer code\u2026") : "Looking for a host in another tab of this browser\u2026";
+      hint.textContent = code.value.trim() ? (/^(wss?:|[\d\[]|localhost)/i.test(code.value.trim()) ? say(P.connecting) : say(P.making_your_answer_code)) : say(P.looking_for_a_host_in);
       try {
         const reply = await actions.connect(code.value.trim(), (status) => { hint.textContent = status; });
-        if (reply) { answer.value = reply; answerRow.hidden = false; hint.textContent = "Send your answer back to the host: Copy link gives a link the host only has to open. Waiting for the host\u2026"; answer.focus(); answer.select(); }
+        if (reply) { answer.value = reply; answerRow.hidden = false; hint.textContent = say(P.send_your_answer_back_to); answer.focus(); answer.select(); }
       } catch (e) {
         hint.textContent = String(e && e.message || e); busy = false; connect.disabled = false; code.readOnly = false;
       }
     });
     back.addEventListener("click", () => { actions.cancel(); this.close(); });
     this.panel.replaceChildren(
-      el("h2", { id: "lanHeading" }, "JOIN GAME"),
-      el("div", { class: "label" }, "Host's invite link or code, or a Windows host's address"),
+      el("h2", { id: "lanHeading" }, say(P.join_game)),
+      el("div", { class: "label" }, say(P.host_s_invite_link_or)),
       code,
       el("div", { class: "buttons" }, connect, back),
       answerRow, hint,
-      el("p", { class: "keys" }, "Enter connects \u00b7 Esc returns"));
+      el("p", { class: "keys" }, say(P.enter_connects_esc_returns)));
     code.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); connect.click(); } });
     this.panel.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); back.click(); } });
     this.status = (text) => { hint.textContent = text; };
@@ -113,34 +114,34 @@ export class LanScreens {
   host(actions) {
     this.show("host");
     const hint = el("p", { class: "hint" }, "");
-    const invite = el("textarea", { id: "inviteCode", class: "code", rows: "3", readonly: "", "aria-label": "Invite code for the next player" });
-    const answer = el("textarea", { id: "answerCode", class: "code", rows: "2", spellcheck: "false", autocomplete: "off", "aria-label": "The player's answer code", placeholder: "CDCA1-\u2026" });
-    const add = el("button", { class: "row-button", type: "button" }, "Add player");
+    const invite = el("textarea", { id: "inviteCode", class: "code", rows: "3", readonly: "", "aria-label": say(P.invite_code_for_the_next) });
+    const answer = el("textarea", { id: "answerCode", class: "code", rows: "2", spellcheck: "false", autocomplete: "off", "aria-label": say(P.the_player_s_answer_code), placeholder: "CDCA1-\u2026" });
+    const add = el("button", { class: "row-button", type: "button" }, say(P.add_player));
     const list = el("div", { class: "players", id: "lanPlayers", "aria-live": "polite" });
-    const fresh = el("button", { class: "plain", type: "button" }, "New invite");
-    const back = el("button", { class: "primary", type: "button" }, "Back to the match");
+    const fresh = el("button", { class: "plain", type: "button" }, say(P.new_invite));
+    const back = el("button", { class: "primary", type: "button" }, say(P.back_to_the_match));
     // r210: the connection test's result, so a host sees "same-network only" before sending a link.
-    const net = el("div", { class: "players", id: "lanNet", "aria-live": "polite" }, actions.test ? "Testing your connection\u2026" : "");
-    if (actions.test) actions.test().then((text) => { net.textContent = text; }, () => { net.textContent = "The connection test could not run."; });
+    const net = el("div", { class: "players", id: "lanNet", "aria-live": "polite" }, actions.test ? say(P.testing_your_connection) : "");
+    if (actions.test) actions.test().then((text) => { net.textContent = text; }, () => { net.textContent = say(P.the_connection_test_could_not); });
     const makeInvite = async () => {
-      invite.value = "Making an invite code\u2026"; answer.value = "";
+      invite.value = say(P.making_an_invite_code); answer.value = "";
       hint.textContent = "";
-      try { invite.value = await actions.newInvite(); hint.textContent = "Copy link gives one player a link to open. Open the answer link they send back in this browser, or paste their answer code above."; }
+      try { invite.value = await actions.newInvite(); hint.textContent = say(P.copy_link_gives_one_player); }
       catch (e) { invite.value = ""; hint.textContent = String(e && e.message || e); }
     };
     add.addEventListener("click", async () => {
-      if (!answer.value.trim()) { hint.textContent = "Paste the player's answer code first."; return; }
-      try { await actions.accept(answer.value.trim()); hint.textContent = "Connecting\u2026"; }
+      if (!answer.value.trim()) { hint.textContent = say(P.paste_the_player_s_answer); return; }
+      try { await actions.accept(answer.value.trim()); hint.textContent = say(P.connecting); }
       catch (e) { hint.textContent = String(e && e.message || e); }
     });
     fresh.addEventListener("click", makeInvite);
     back.addEventListener("click", () => { actions.done(); this.close(); });
     this.panel.replaceChildren(
-      el("h2", { id: "lanHeading" }, "HOST GAME"),
-      el("div", { class: "sub" }, "One invite per player \u00b7 over the internet or your network"),
-      el("div", { class: "label" }, "1  Invite for the next player"),
-      el("div", { class: "pair" }, invite, this.linkButton(invite, inviteLink, "Copy link")),
-      el("div", { class: "label" }, "2  The player's answer (link or code)"),
+      el("h2", { id: "lanHeading" }, say(P.host_game)),
+      el("div", { class: "sub" }, say(P.one_invite_per_player_over)),
+      el("div", { class: "label" }, say(P.t_1_invite_for_the_next)),
+      el("div", { class: "pair" }, invite, this.linkButton(invite, inviteLink, say(P.copy_link))),
+      el("div", { class: "label" }, say(P.t_2_the_player_s_answer)),
       el("div", { class: "pair" }, answer, add),
       list,
       net,
@@ -150,7 +151,7 @@ export class LanScreens {
     this.panel.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); back.click(); } });
     this.refresh = () => {
       const players = actions.players();
-      list.textContent = players.length ? "In the match: " + players.map((p) => `${p.name} (${p.state})`).join(" \u00b7 ") : "No one has joined yet.";
+      list.textContent = players.length ? say(P.in_the_match) + players.map((p) => say(P.player_state, p.name, p.state)).join(say(P.between_players)) : say(P.no_one_has_joined_yet);
     };
     this.status = (text) => { hint.textContent = text; };
     this.reinvite = makeInvite;
