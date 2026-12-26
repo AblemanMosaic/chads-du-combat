@@ -103,6 +103,7 @@ export class LanHostEngine extends MatchEngine {
     this.hash = v.getBigUint64(at + 16, true);
     this.botsHash = v.getBigUint64(at + 24, true);
     this._reads(out, at + 32);
+    this._rules();
     this.tick += 1;
     return plan;
   }

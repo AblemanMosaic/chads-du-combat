@@ -8,9 +8,9 @@
  "functions": 31,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "364ca36bf38d4c5c0c25a2a5cc923695301a2e9083f3ce02990622e433aa941e",
- "js_bytes": 13117,
+ "js_sha256": "4237f761119f1d961e60f5a05b680a4d41f3bfef37a6165b24ef1e2b0459c738",
+ "js_bytes": 13674,
  "name": "chads-hud-layout",
- "wasm_sha256": "364ca36bf38d4c5c0c25a2a5cc923695301a2e9083f3ce02990622e433aa941e",
- "hlir_sha256": "0a3f1b2cd7300c8ac388b60cf35c6c7b24f6bb7b9b610571cc26d83836076ee1"
+ "wasm_sha256": "4237f761119f1d961e60f5a05b680a4d41f3bfef37a6165b24ef1e2b0459c738",
+ "hlir_sha256": "a7c6842200b9d3971d940f435e7d9698b86c1e206ad558b9596c2cf94c937ca3"
 }

@@ -18,17 +18,19 @@ import { saveReplay, listReplays, loadReplay, pruneReplays } from "./replays.js"
 import { controlBytes } from "../engine/engine.js";
 import { worldRecords, hudMap, wireSnapshot, MAP_KEYS, MAP_TITLES, WIRE_BYTES, PLAYERS } from "../engine/world.js";
 import { ReplayScan, snapOf, lround } from "./stats.js";
-import { drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner, drawNoHighlights, drawPanel, drawTimeline } from "./words.js";
+import { drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner, drawNoHighlights, drawPanel, drawTimeline, seatName } from "./words.js";
 import { KillCam, statsRows } from "./killcam.js";
 import * as keys from "./keys.js";
 import { MatchMenu, NOTICE } from "./menu.js";
 import { Prediction } from "./motion.js";
+import { Progress } from "./progress.js";
+import { load as loadProfile } from "./profile.js";
 import { Title, Reel } from "./title.js";
 import * as video from "./settings.js";
 import * as contacts from "./contacts.js";
 import { say, P, contactWords, uiStats } from "./uitext.js";
 import { Music } from "./music.js";
-import { Invite, Joiner, WindowsLink, windowsAddress, forwardAnswer, codeFromText, testConnection, connectionText } from "./lan.js";
+import { Invite, Joiner, WindowsLink, windowsAddress, forwardAnswer, codeFromText, testConnection, connectionText, Watchers, isWatchLink } from "./lan.js";
 import { LanScreens } from "./lanui.js";
 import { canonical, delta, undelta, frame as wireFrame, frames as wireFrames, snapshotOf, controlPacket, pack,
          FRAME_SNAPSHOT, FRAME_NOTICE, MAX_MESSAGE } from "../engine/wire.js";
@@ -56,6 +58,13 @@ const S = {
   settings: video.load(),
 };
 window.__game = S;   // for checks in the browser pane
+// r232: this page opened a watch link: it follows a host's match and plays no seat. The flag is
+// S.client.watch (set by clientAttach); nothing a player does is sent or recorded as this page's own
+// (no seat request, no travel, no kill cam of "its" death; player progress must test this too).
+const watcherPage = () => S.mode === "client" && !!(S.client && S.client.watch);
+// r232: the HUD's hint row for a watcher. 1 is the Bot Battle watcher's row (its "SPACE Take
+// control" does nothing here): a row of its own needs a new mode in the chads-hud-text module.
+const WATCHER_HUD_MODE = 4;      // the HUD words' own hint for a page that only watches
 
 async function fetchBytes(url) {
   const r = await fetch(url);
@@ -66,6 +75,7 @@ const fetchJson = async (url) => JSON.parse(new TextDecoder().decode(await fetch
 
 let worker, renderer, view, hud, control, sound, records, modules, tilesManifest, viewModule, prediction, inputModuleCompiled;
 let scan = new ReplayScan(), killcam = new KillCam(), menu, title;
+const progress = new Progress();          // r232: the player's own progress
 const rows = new Float32Array(768 * 16);
 let hudBuffer = null;
 const rendered = new ArrayBuffer(WIRE_BYTES);
@@ -148,6 +158,7 @@ async function boot() {
     resume: () => closeMenu(),
     quit: () => quitMatch(),
     travel: (to) => {
+      if (watcherPage()) return false;                     // r232: a watcher travels nowhere
       if (S.travelPending || S.travelPress >= 0x7fffffff) return false;
       S.travelTo = to; ++S.travelPress; S.travelPending = true;
       return true;
@@ -219,7 +230,7 @@ function setFullscreen(on) {
 // decoded wire snapshot (m.wire: a joined match's, or a joined replay's frames).
 function onSnapshot(m) {
   const frameBytes = m.wire ? null : new Uint8Array(m.frame), smoke = m.wire ? null : new Uint8Array(m.smoke);
-  const wire = m.wire || wireSnapshot(frameBytes, smoke, m.smokeCount, m.bots, m.local);
+  const wire = m.wire || wireSnapshot(frameBytes, smoke, m.smokeCount, m.bots, m.local, undefined, m.rules);
   if (!wire) return;
   if (m.peers && S.lan && frameBytes) hostSend(m, frameBytes, smoke);
   if (m.tickMs !== undefined) { S.tickMs.push(m.tickMs); if (S.tickMs.length > 300) S.tickMs.shift(); }
@@ -235,13 +246,16 @@ function onSnapshot(m) {
   const w = new DataView(wire);
   const own = m.local;
   const ownBot = ((m.bots >>> own) & 1) === 1;
+  const watcher = watcherPage();                 // r232: own is then the seat the host coded for, not this page's
   if (live) {
     // r201: the stream's numbers and its last 5 s (the kill cam and the match stats).
     const t = m.tick / 30, snap = snapOf(wire);
     const added = scan.add(t, snap);
-    killcam.observe(wire.slice(0), snap, t, added, scan.tracker);
+    killcam.observe(wire.slice(0), snap, t, added, scan.tracker, watcher);
+    if (!watcher) progress.observe(wire, snap, t, scan.tracker);     // r232: the player's own progress
     // The tick just made: the own seat's pose for the prediction (a host's own player only; a
     // native joining client draws its snapshots smoothed, without prediction).
+    prediction.low = !!(m.rules && (m.rules[0] & 1));
     if (!ownBot && frameBytes) prediction.authority(frameBytes, own, m.jumpPress || 0, now);
   }
   if (S.firePending) { S.firePending = false; control.fire = false; }
@@ -257,10 +271,10 @@ function onSnapshot(m) {
     control = new Control(inputModuleCompiled, modules["arena-input"].meta, w.getFloat64(64 + 128 * own + 64, true));
     prediction.reset();
   }
-  const watching = ownBot || !live;
+  const watching = ownBot || !live || watcher;   // r232: a watch link's page always watches
   S.watching = watching; S.ownSlot = own; S.botsMask = m.bots;
   if (watching) {
-    if (selectWatch(wire, (S.takePending ? keys.TAKE : 0) | (S.seatRequest >= 0 ? keys.REQUESTED : 0))) {
+    if (selectWatch(wire, (S.takePending && !watcher ? keys.TAKE : 0) | (S.seatRequest >= 0 ? keys.REQUESTED : 0))) {
       S.seatRequest = S.watchSeat; S.seatRequestAt = now;
       if (S.mode === "client") ++S.client.travelPress;      // native: ++input.travel_press, sent as 16 + seat
       else worker.postMessage({ type: "input", request: S.seatRequest });
@@ -284,11 +298,13 @@ function setSlot(wire, slot) { new DataView(wire).setUint32(4, slot, true); }
 // In a replay every player can be watched; in a Bot Battle, the bots (← → step through them).
 // r229: which seat that is, and whether a take asked for becomes a seat request (flags: keys.TAKE,
 // keys.REQUESTED), is the Mosaic module chads-keys' (game/keys.js). Returns true for a request.
+// r232: a watch link's page follows any seat as a replay does (keys.REPLAY), which also means the
+// module never grants it a take.
 function selectWatch(wire, flags = 0) {
   const w = new DataView(wire);
   let present = 0;
   for (let seat = 0; seat < PLAYERS; ++seat) if (w.getUint32(64 + 128 * seat, true)) present |= 1 << seat;
-  const r = keys.watch(flags | (S.mode === "replay" ? keys.REPLAY : 0), S.watchSeat, S.watchStep, S.ownSlot, present, S.botsMask);
+  const r = keys.watch(flags | (S.mode === "replay" || watcherPage() ? keys.REPLAY : 0), S.watchSeat, S.watchStep, S.ownSlot, present, S.botsMask);
   S.watchSeat = r.seat;
   S.watchStep = 0;
   return r.take;
@@ -409,10 +425,12 @@ function drawFrame(now) {
     S.self = { predicted, shownX: shown.getFloat64(o + 48, true), shownZ: shown.getFloat64(o + 56, true), tickX: me.x, tickZ: me.z };
   } else if (watchView) prediction.ready = false;
   const scope = S.rightAim && cam.weapon === 4 && !watchView ? S.scopeFov : 0;
-  const composed = view.compose(rendered, yaw, pitch, scope, S.cameraIndex, W, H);
+  // r232: the player's own figure wears the look they chose (not a watched seat's, nor a replay's)
+  const look = watchView || S.mode === "replay" || watcherPage() ? 0 : S.look;
+  const composed = view.compose(rendered, yaw, pitch, scope, S.cameraIndex, W, H, look);
   if (composed.status) { statusLine.textContent = say(P.view_refused, composed.status); return; }
   const fx = fxSprites(rendered, composed.frame.eye, yaw, pitch, delay, rows) || { count: 0, alphaCount: 0 };
-  hud.watchMode = killcam.active ? 3 : !live ? 2 : S.watching ? 1 : 0;
+  hud.watchMode = killcam.active ? 3 : !live ? 2 : S.watching ? (watcherPage() ? WATCHER_HUD_MODE : 1) : 0;
   const aligned = Math.abs(remainder(cam.heading - cam.yaw, TAU)) < .025 && Math.abs(cam.aimPitch - cam.pitch) < .025;
   const hs = hud.compose(wire, S.mapHud, { link: S.label, menu: S.paused ? 1 : 0, header: S.mouseMode === 2 ? 1 : 0,
                                           locked: S.mouseMode === 0 ? 1 : 0, aligned: watchView || aligned ? 1 : 0, scope });
@@ -451,7 +469,9 @@ function overlay(wire, live) {
     drawReplayBanner(hud, seconds, total, chosen.a, seat, mode, bots);
   } else if (chosen.kind === 3) {
     const seat = dv.getUint32(4, true), mode = dv.getUint32(52, true);
-    drawWatchingBanner(hud, seat, mode, chosen.a === 1);
+    // r232: the module's watching banner names a bot; a watch link's page may follow a person.
+    if (watcherPage()) drawGoalText(hud, say(P.banner_watching) + seatName(seat, mode, dv.getUint32(10224, true)));
+    else drawWatchingBanner(hud, seat, mode, chosen.a === 1);
   }
   // Talk: E beside a contact (the Market Annex's or Town's people).
   const map = dv.getUint32(0, true), slot = dv.getUint32(4, true);
@@ -496,7 +516,8 @@ function wrapText(text, x, y, right, low, rgb) {
 function statsPanel() {
   const t = S.tick / 30;
   const { numbers, last } = killcam.numbers(scan.tracker, t);
-  const selfRow = killcam.active ? killcam.self : S.ownSlot;
+  // r232: a watcher has no row of its own: the row of the player it follows is the one marked.
+  const selfRow = killcam.active ? killcam.self : watcherPage() && S.watchSeat >= 0 ? S.watchSeat : S.ownSlot;
   const seats = statsRows(numbers, selfRow);
   // r228: the panel is placed and drawn by the platform module chads-match-text (game/words.js):
   // its box, the title, the column heads, each row (the player's own highlighted) and the hint.
@@ -521,7 +542,8 @@ function info() {
   const mode = S.mode === "replay" ? `Replay ${S.speed}x${S.replayPaused ? " paused" : ""} · ${clock(t)} / ${clock(S.replayTicks / 30)}${S.verified === false ? " · DIVERGED" : S.verifiedChecks ? ` · ${S.verifiedChecks} hash checks equal` : ""}`
     : (S.watching ? `Watching seat ${S.watchSeat + 1}` : `Playing seat ${S.ownSlot + 1}`)
       + (S.mode === "client" && S.client ? ` · joined · ${S.client.seq} snapshots · ${(S.client.bytes / 1024).toFixed(0)} KiB in · ${S.client.link.kind}` : "")
-      + (S.lan ? ` · LAN host · ${S.lan.peers.size} joined` : "");
+      + (S.lan ? ` · LAN host · ${S.lan.peers.size} joined` : "")
+      + (S.lan && S.lan.watchers.size ? ` · ${S.lan.watchers.size}${say(P.info_watching)}` : "");   // r232
   $("info").textContent = `${MAP_TITLES[S.map]} · ${mode} · tick ${S.tick} · ${S.mode === "client" ? "state on the host" : `state ${S.hash}`} · frame ${avg(S.frameMs).toFixed(1)} ms (p95 ${pct(S.frameMs, .95).toFixed(1)}) · draw+compose ${avg(S.composeMs).toFixed(2)} ms · engine tick ${avg(S.tickMs).toFixed(2)} ms${mem}`;
 }
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -553,7 +575,7 @@ function closeMenu() {
   S.paused = false;
   menu.open();
   if (S.mode === "replay") worker.postMessage({ type: "replay-control", paused: S.replayPaused });
-  if (S.mouseMode === 0 && S.mode !== "replay") takeLock();
+  if (S.mouseMode === 0 && S.mode !== "replay" && !watcherPage()) takeLock();   // r232: a watcher aims nothing
 }
 function takeLock() {
   if (document.pointerLockElement === canvas) return;
@@ -568,15 +590,21 @@ function releaseLock() {
 const booted = boot();
 booted.catch((e) => { statusLine.textContent = say(P.could_not_load) + e.message; console.error(e); });
 
+// r232: the match's mode word: teams (1), and above the low byte low gravity (256), capture the
+// flag (512, a team game), and in a Bot Battle the bots' personalities (1024).
+function modeOf(o, battle) {
+  return (o.teams || o.ctf ? 1 : 0) | (o.low ? 256 : 0) | (o.ctf ? 512 : 0) | (battle ? 1024 : 0);
+}
 async function play(o) {
   await booted;
+  try { S.look = loadProfile()[16] | 0; } catch { S.look = 0; }      // r232: the look chosen in the Profile panel
   if (o.kind === "replay") return startReplay(o.id);
   const seed = params.get("seed") ? Number(params.get("seed")) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0];
   // Native: Local practice listens on 127.0.0.1 only; Host Game (Multiplayer) and Host Bot Battle
   // listen on the LAN, so here they are LAN hosts (cfg.lan) that players may join by invite.
   const cfg = o.kind === "practice" || o.kind === "host"
-    ? { map: o.map, mode: o.teams ? 1 : 0, enemies: o.enemies ? 1 : 0, seed, skill: 0, bots: 0, watch: 0, practice: 1, kind: o.kind, ...(o.kind === "host" ? { lan: 1 } : {}) }
-    : { map: o.map, mode: o.teams ? 1 : 0, enemies: 1, seed, skill: o.skill, bots: o.bots, watch: o.watch ? 1 : 0, kind: "battle", lan: 1 };
+    ? { map: o.map, mode: modeOf(o, false), enemies: o.enemies ? 1 : 0, seed, skill: 0, bots: 0, watch: 0, practice: 1, kind: o.kind, ...(o.kind === "host" ? { lan: 1 } : {}) }
+    : { map: o.map, mode: modeOf(o, true), enemies: 1, seed, skill: o.skill, bots: o.bots, watch: o.watch ? 1 : 0, kind: "battle", lan: 1 };
   await startMatch(cfg);
   if (o.kind === "host" && !params.get("noinvite")) { openMenu(); openInvite(); }
 }
@@ -631,7 +659,7 @@ function resetMatch(cfg, kind) {
 }
 async function begin(cfg, kind, replay) {
   resetMatch(cfg, kind);
-  S.lan = cfg.lan && kind !== "replay" ? { peers: new Map(), invite: null, names: 0 } : null;
+  S.lan = cfg.lan && kind !== "replay" ? { peers: new Map(), invite: null, names: 0, watchers: new Watchers() } : null;   // r232: watchers
   const started = waitFor("snapshot");
   if (kind === "replay" && cfg.joined) {
     // A joined player's replay: the frames they received (worker: frames-replay).
@@ -718,7 +746,7 @@ function hostSend(m, frameBytes, smoke) {
     // Host::flush codes the next snapshot only when the last one has gone; a data channel's
     // buffer stands in for the socket's.
     if (peer.link.buffered > 1 << 20) { ++peer.held; continue; }
-    const wire = wireSnapshot(frameBytes, smoke, m.smokeCount, m.bots, seat);
+    const wire = wireSnapshot(frameBytes, smoke, m.smokeCount, m.bots, seat, undefined, m.rules);
     if (!wire) { hostPeerEnd(id, say(P.had_no_valid_snapshot)); continue; }
     const sections = canonical(wire);
     const payload = delta(sections, peer.sent);
@@ -728,6 +756,44 @@ function hostSend(m, frameBytes, smoke) {
     peer.log.push([peer.seq, m.tick, fnv32(pack(sections))]);
     if (peer.log.length > 4000) peer.log.shift();
   }
+  hostSendWatchers(m, frameBytes, smoke);
+}
+// r232: the watchers (watch links) get the same snapshot the players get, coded as for the host's
+// own seat (or the first seat in the match), each against the last one that watcher was sent. The
+// worker is told nothing of them; a watcher silent for 8 s is dropped here, by the page.
+function hostSendWatchers(m, frameBytes, smoke) {
+  const watchers = S.lan.watchers;
+  if (!watchers.size) return;
+  const r = watchers.send(performance.now(), () => {
+    const f = new DataView(frameBytes.buffer, frameBytes.byteOffset, frameBytes.byteLength);
+    let seat = m.local;
+    if (!f.getUint32(64 + 104 * seat, true)) { seat = 0; while (seat < PLAYERS && !f.getUint32(64 + 104 * seat, true)) ++seat; }
+    const wire = seat < PLAYERS ? wireSnapshot(frameBytes, smoke, m.smokeCount, m.bots, seat, undefined, m.rules) : null;
+    return wire ? canonical(wire) : null;
+  }, (sections, sent) => {
+    const payload = delta(sections, sent);
+    return payload.length >= MAX_MESSAGE ? null : wireFrame(FRAME_SNAPSHOT, payload);
+  });
+  for (const w of r.silent) { w.why = say(P.watcher_timed_out); w.link.end(); }
+  for (const w of r.failed) { w.why = say(P.watcher_failed); w.link.end(); }
+}
+// r232: a watch invite's link opened: held among the watchers, or refused when 6 are watching.
+function hostWatcherOpen(id, link) {
+  const w = S.lan.watchers.add(id, link, performance.now());
+  if (!w) {
+    link.send(wireFrame(FRAME_NOTICE, new TextEncoder().encode(`{"protocol": "cgpn-ffa-13", "error": "${say(P.watch_full)}"}`)));
+    setTimeout(() => link.end(), 300);
+    hostWatcherSay(say(P.watch_full));
+    return;
+  }
+  w.name = say(P.watcher) + w.number;
+  hostWatcherSay(w.name + say(P.watcher_connected));
+}
+// The invite screen, when it is open: the list again, a new invite for the next person, then the line.
+function hostWatcherSay(text) {
+  if (lanScreens.mode !== "host") return;
+  lanScreens.refresh();
+  lanScreens.reinvite().then(() => { if (lanScreens.mode === "host") lanScreens.status(text); });
 }
 function hostPeerSeat(id, seat) {
   const peer = S.lan && S.lan.peers.get(id);
@@ -754,13 +820,17 @@ function hostCloseAll() {
   if (S.lan.invite) S.lan.invite.cancel();
   for (const peer of S.lan.peers.values()) { peer.link.onclose = null; peer.link.end(); }
   S.lan.peers.clear();
+  S.lan.watchers.closeAll();                 // r232
 }
 function hostAttach(invite) {
   const id = invite.id, link = invite.link;
+  let watcher = false;                       // r232: set once, when a watch invite's link opens
   link.onopen = () => {
     if (!S.lan || S.phase !== "playing") { link.end(); return; }
     invite.closeSignal();
     if (S.lan.invite === invite) S.lan.invite = null;
+    // r232: a watcher is no peer: the worker (the match) hears of no join, line or drop of theirs.
+    if (invite.watch) { watcher = true; hostWatcherOpen(id, link); return; }
     const peer = { id, link, seat: -1, sent: null, seq: 0, held: 0, log: [], name: say(P.player, ++S.lan.names), state: "joining", lines: 0 };
     S.lan.peers.set(id, peer);
     worker.postMessage({ type: "peer-join", id });
@@ -769,6 +839,8 @@ function hostAttach(invite) {
   let pending = "";
   link.onmessage = (data) => {
     if (typeof data !== "string") return;
+    // r232: a watcher's lines are not read: only the time they came is kept (the 8 s silence rule).
+    if (watcher) { if (S.lan) S.lan.watchers.heard(id, performance.now()); return; }
     pending += data;
     if (pending.length > MAX_MESSAGE * 2) { link.end(); return; }
     let at;
@@ -782,6 +854,11 @@ function hostAttach(invite) {
   };
   link.onclose = () => {
     if (!S.lan) return;
+    if (watcher) {                           // r232: gone from the watchers; the match is told nothing
+      const w = S.lan.watchers.remove(id);
+      if (w && lanScreens.mode === "host") { lanScreens.refresh(); lanScreens.status(w.name + (w.why || say(P.watcher_left))); }
+      return;
+    }
     const peer = S.lan.peers.get(id);
     if (!peer) {
       // r212: the answer was taken but no link opened (the browser gives up after about 15 s).
@@ -810,6 +887,18 @@ function openInvite() {
     },
     accept: async (code) => { if (!S.lan.invite) throw new Error(say(P.make_a_new_invite_first)); await S.lan.invite.accept(code); },
     players: () => (S.lan ? [...S.lan.peers.values()].map((p) => ({ name: p.name, state: p.state })) : []),
+    // r232: "Copy watch link" makes the invite shown a watcher's; "Copy link" a player's again.
+    // Only while it waits for its answer. Returns "" or why not.
+    watch: (on) => {
+      const invite = S.lan && S.lan.invite;
+      const waiting = !!invite && invite.state === "waiting";
+      if (!on) { if (waiting) invite.watch = false; return ""; }
+      if (S.lan && S.lan.watchers.full) return say(P.watch_full);
+      if (!waiting) return say(P.watch_not_ready);
+      invite.watch = true;
+      return "";
+    },
+    watchers: () => (S.lan ? S.lan.watchers.size : 0),
     test: async () => connectionText(await testConnection()),
     done: () => {},
   });
@@ -834,7 +923,7 @@ function openJoin(prefill = "") {
         return null;
       }
       joiner = new Joiner();
-      clientAttach(joiner.link, status);
+      clientAttach(joiner.link, status, isWatchLink(code));     // r232: a watch link joins to watch
       if (!code) {
         joiner.sameDevice((what, err) => {
           if (what === "answered") status(say(P.answered_a_host_tab_of));
@@ -858,11 +947,14 @@ function openJoin(prefill = "") {
 // r209: this page was opened by a link. #join=<invite> opens Join Game with the invite and connects;
 // #answer=<answer> hands the answer to the tab of this browser that hosts. The # part is never sent
 // to the web server, and it is taken out of the address bar once read.
+// r232: #watch=<invite> opens Join Game the same way, to watch: the box keeps the "#watch=" in
+// front of the code, which is what makes the connection a watcher's (isWatchLink).
 function openedByLink() {
-  const m = /^#(join|answer)=([A-Za-z0-9_-]+)$/.exec(location.hash);
+  const m = /^#(join|answer|watch)=([A-Za-z0-9_-]+)$/.exec(location.hash);
   if (!m) return;
   history.replaceState(null, "", location.pathname + location.search);
   if (m[1] === "join") { booted.then(() => openJoin(m[2])); return; }
+  if (m[1] === "watch") { booted.then(() => openJoin(`#watch=${m[2]}`)); return; }
   booted.then(async () => {
     lanScreens.notice(say(P.answer_link), say(P.handing_the_answer_to_your));
     const taken = await forwardAnswer(m[2]);
@@ -873,9 +965,10 @@ function openedByLink() {
 }
 openedByLink();
 window.addEventListener("hashchange", openedByLink);
-function clientAttach(link, status) {
+// r232: watch: the link came from a watch link; the record carries it as c.watch (S.client.watch).
+function clientAttach(link, status, watch = false) {
   const c = { link, base: null, seq: 0, rx: new Uint8Array(0), firstAt: 0, lastAt: 0, frames: [], header: null, travelPress: 0,
-              lastSent: 0, log: [], started: false, bytes: 0, ended: false, heartbeat: 0 };
+              lastSent: 0, log: [], started: false, bytes: 0, ended: false, heartbeat: 0, watch: !!watch };
   S.pendingClient = c;
   link.onopen = () => {
     status && status(say(P.connected_waiting_for_the_host, link.kind === "same-device" ? say(P.same_device_link) : ""));
@@ -927,7 +1020,7 @@ async function startClient(c, wire) {
   resetMatch({ map: w.getUint32(0, true), mode: w.getUint32(52, true), joined: 1, kind: "joined" }, "client");
   S.lan = null;
   lanScreens.onclose = null; lanScreens.close();
-  enterPlay(say(P.joined_the_game_click_the));
+  enterPlay(c.watch ? say(P.joined_to_watch) : say(P.joined_the_game_click_the));
   onSnapshot({ wire, tick: 0, local: w.getUint32(4, true), bots: w.getUint32(10224, true), started: true });
   S.autosave = setInterval(() => persist(false), 5000);
 }
@@ -1069,7 +1162,7 @@ window.addEventListener("keydown", (e) => {
   else if (k.act === keys.ACT.jump) seekTo(keys.jump(S.tick, k.seek * 30, S.replayTicks));
   else if (k.act === keys.ACT.skip) killcam.skip = true;
   else if (k.act === keys.ACT.stats) killcam.statsOpen = k.statsOpen;
-  else if (k.act === keys.ACT.take) S.takePending = true;
+  else if (k.act === keys.ACT.take) S.takePending = !watcherPage();   // r232: a watcher takes no seat
   else if (k.act === keys.ACT.mouse) {
     S.mouseMode = k.mouseMode;
     if (S.mouseMode === 0) { control.face(); takeLock(); } else releaseLock();
@@ -1209,7 +1302,7 @@ window.__play = {
   quit: () => quitMatch(),
   draw: () => drawFrame(performance.now()),
   start: (o = {}) => play({ kind: o.kind || (o.mode === "arena" ? "battle" : o.mode === "practice" ? "practice" : "battle"),
-                            map: Number(o.map ?? params.get("map") ?? 0), teams: o.teams ?? true, enemies: true,
+                            map: Number(o.map ?? params.get("map") ?? 0), teams: o.teams ?? true, ctf: !!o.ctf, low: !!o.low, enemies: true,
                             skill: o.skill ?? 0, bots: o.bots ?? 19, watch: o.watch ?? (o.mode !== "arena" && o.mode !== "practice") }),
   replay: (id) => play({ kind: "replay", id }),
   list: () => listReplays(),
@@ -1231,6 +1324,9 @@ window.__lan = {
   music: () => ({ playing: music.playing, current: music.current, requested: music.requested, unlocked: music.unlocked, volume: music.volume, log: music.log.slice(), inputs: S.inputLog.slice() }),
   invite: () => openInvite(),
   join: () => openJoin(),
+  // r232: the host's watchers, and whether this page is one.
+  watchers: () => (S.lan ? [...S.lan.watchers.values()].map((w) => ({ id: w.id, name: w.name, seq: w.seq, held: w.held, lines: w.lines, kind: w.link.kind })) : null),
+  watching: () => watcherPage(),
 };
 
 if (params.get("autostart")) booted.then(() => window.__play.start({ mode: params.get("autostart") }));

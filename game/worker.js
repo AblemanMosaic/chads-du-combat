@@ -43,7 +43,7 @@ function snapshotMessage(extra = {}) {
   const frame = engine.frame.slice().buffer, smoke = engine.smoke.slice(0, 20 * engine.smokeCount).buffer;
   const peers = engine.peers ? [...engine.peers].map(([id, p]) => [id, p.seat]) : null;
   return [{ type: "snapshot", tick: engine.tick, frame, smoke, smokeCount: engine.smokeCount, bots: engine.botMask,
-            seats: engine.bots, alive: engine.alive, local: engine.local, watching: engine.watching(), peers,
+            seats: engine.bots, alive: engine.alive, local: engine.local, watching: engine.watching(), peers, rules: engine.rules,
             hash: engine.hash.toString(16).padStart(16, "0"), stream: engine.stream.hex(),
             replayChecked: replay ? replay.checked : 0, replayDiverged: replay ? replay.diverged : 0, ...extra }, [frame, smoke]];
 }
@@ -208,7 +208,7 @@ function scanReplay(cfg, recorded, ticks) {
   const state = { index: 0, held: null };
   let lastPost = performance.now();
   const add = () => {
-    const wire = wireSnapshot(e.frame, e.smoke, e.smokeCount, e.botMask, e.local);
+    const wire = wireSnapshot(e.frame, e.smoke, e.smokeCount, e.botMask, e.local, undefined, e.rules);
     if (wire) scan.add(e.tick / 30, snapOf(wire));
   };
   add();

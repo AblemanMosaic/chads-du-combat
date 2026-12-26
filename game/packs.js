@@ -9,6 +9,8 @@ export const VISUAL_NAMES = [
   "gun-1", "gun-2", "gun-3", "gun-4", "beam-0", "beam-1", "beam-4", "beam-5",
   "hands-0", "hands-1", "hands-2", "hands-3", "hands-4", "flash", "world-annex",
   "world-yard", "world-town", "world-annex2", "world-square",
+  "world-highrise", "world-keeps", "world-crucible",
+  "flag-red", "flag-blue",          // r232: capture the flag
 ];
 export const CAST_POSES = 19;
 export const COSTUMES = 17;

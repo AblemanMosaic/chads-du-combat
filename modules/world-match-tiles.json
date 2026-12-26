@@ -4,13 +4,13 @@
  "outputBase": 200704,
  "arenaBase": 331776,
  "fuel": "150000000",
- "memoryBytes": 23319608,
- "functions": 126,
+ "memoryBytes": 23319616,
+ "functions": 127,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "fc583a5ec54fb015dc65cf22bc998ff7bf5df5f2c407a6384862bdaf56290330",
- "js_bytes": 105270,
+ "js_sha256": "b8dc6d7bca7e1880b8888d3005ab7e7d79428d50c10c78831f437d1606e26e96",
+ "js_bytes": 105399,
  "name": "world-match-tiles",
- "wasm_sha256": "fc583a5ec54fb015dc65cf22bc998ff7bf5df5f2c407a6384862bdaf56290330",
- "hlir_sha256": "21231e622293c7a87910db61ddef7915d08cc1e4a348804e18d5b96b25097357"
+ "wasm_sha256": "b8dc6d7bca7e1880b8888d3005ab7e7d79428d50c10c78831f437d1606e26e96",
+ "hlir_sha256": "e3d1ceba8bfff7fdec252cf82da22066ca7e6df02ec1712091659e2701330f3e"
 }

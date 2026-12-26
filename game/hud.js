@@ -11,7 +11,7 @@
 // its generated binding layer (engine/chads-hud-text.bindings.js). The JavaScript it replaces
 // is tools/reference/hud_line_r217.js.
 import { MosaicInstance, loadModule } from "../engine/mosaic.js";
-import { WIRE, PLAYERS, WIRE_BYTES } from "../engine/world.js";
+import { WIRE, PLAYERS, WIRE_BYTES, flagOf } from "../engine/world.js";
 import { instantiate } from "../engine/chads-hud-text.bindings.js";
 
 const shippedWords = await loadModule("chads-hud-text");
@@ -160,6 +160,18 @@ export class Hud {
     b[3] = nv; b[4] = ni; b[5] = nr;
     b[6] = map.spawns.length; b[7] = map.roads.length; b[8] = map.boxes.length; b[9] = w.getUint32(52, true);
     v.setFloat64(16, map.half, true);
+    // r232, capture the flag: the two flags for the minimap, each where it stands or where its
+    // carrier is, as 128 + 120 * position / half
+    if (w.getUint32(10228, true) & 2) {
+      b[10] = 1;
+      for (let t = 0; t < 2; ++t) {
+        const g = flagOf(wire, t);
+        let x = g.x, z = g.z;
+        if (g.state === 1 && g.carrier < PLAYERS) { const c = WIRE.PLAYERS_AT + WIRE.PLAYER * g.carrier; x = w.getFloat64(c + 48, true); z = w.getFloat64(c + 56, true); }
+        const q = (n) => { const k = Math.floor(128.5 + 120 * n / map.half); return k >= 0 && k <= 255 ? k : k > 255 ? 255 : 0; };   // not a number: 0
+        b[11 + 2 * t] = q(x); b[12 + 2 * t] = q(z);
+      }
+    }
     const A = WIRE.PLAYERS_AT + WIRE.PLAYER * slot;
     const ax = w.getFloat64(A + 48, true), ay = w.getFloat64(A + 88, true), az = w.getFloat64(A + 56, true);
     for (let i = 0; i < PLAYERS; ++i) {

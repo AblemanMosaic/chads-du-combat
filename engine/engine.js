@@ -161,6 +161,24 @@ export class MatchEngine {
     w.w(66).w(67).w(200).w(70);
     const out = this.must(w.view8().slice());
     this._reads(out, 0);
+    this._rules();
+  }
+  // r232: a match with options (cfg.mode above its low byte: 256 low gravity, 512 capture the
+  // flag, 1024 bot personalities) also reads them and its two flags (command 84) after every
+  // read: [options, then per flag its state, carrier, x, y, z]. A match without has null, and
+  // runs exactly the commands it always ran. Not part of the command stream.
+  _rules() {
+    if (!this.cfg || !(this.cfg.mode >>> 8)) { this.rules = null; return; }
+    const r = this.match.runLength(this._put(one(84)));
+    if (r.halt || r.length !== 88) throw new Error("match options not read");
+    const out = this.match.outputView(r.length), v = new DataView(out.buffer, out.byteOffset, out.length);
+    const rules = [Number(v.getBigUint64(0, true))];
+    for (let flag = 0; flag < 2; ++flag) {
+      const at = 8 + 40 * flag;
+      rules.push(Number(v.getBigUint64(at, true)), Number(v.getBigUint64(at + 8, true)),
+                 v.getFloat64(at + 16, true), v.getFloat64(at + 24, true), v.getFloat64(at + 32, true));
+    }
+    this.rules = rules;
   }
   _reads(out, at) {
     this.frame.set(out.subarray(at, at + FRAME_BYTES)); at += FRAME_BYTES;
@@ -211,6 +229,7 @@ export class MatchEngine {
     this.botsHash = v.getBigUint64(at + 24, true);
     at += 32;
     this._reads(out, at);
+    this._rules();
     this.tick += 1;
     void k;
     return plan;
@@ -227,6 +246,7 @@ export class MatchEngine {
                           hash: c.hash, botsHash: c.botsHash, smokeCount: c.smokeCount });
     this.frame.set(c.frame); this.smoke.set(c.smoke);
     [this.stream.h, this.stream.runs, this.stream.bytes] = c.stream;
+    this._rules();
   }
 }
 

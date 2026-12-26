@@ -28,14 +28,16 @@ export class KillCam {
   }
   // A live snapshot (wire: its bytes, kept; snap: snapOf(wire)) at t seconds, after the tracker
   // took it (added: the kills it added). Returns true when a clip starts.
-  observe(wire, snap, t, added, tracker) {
+  // r232: watcher: the page only watches (a watch link), so the snapshot's seat is not its own
+  // and that seat's death starts no clip; a match's final kill still plays.
+  observe(wire, snap, t, added, tracker, watcher = false) {
     this.ring.push({ wire, t });
     if (this.ring.length > RING) this.ring.shift();
     const self = snap.slot, selfBot = ((snap.bots >>> self) & 1) === 1;
     let shown = null, finalKill = false;
     for (let i = tracker.kills.length - added; i < tracker.kills.length; ++i) {
       const k = tracker.kills[i];
-      if (k.killer >= 0 && k.victim === self && !selfBot) shown = k;
+      if (k.killer >= 0 && k.victim === self && !selfBot && !watcher) shown = k;
     }
     if (tracker.winner >= 0 && !this.wonSeen) {
       this.wonSeen = true;

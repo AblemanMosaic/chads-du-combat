@@ -1,0 +1,16 @@
+{
+ "inputCap": 1312,
+ "outputCap": 1152,
+ "outputBase": 1312,
+ "arenaBase": 2464,
+ "fuel": "60000",
+ "memoryBytes": 3616,
+ "functions": 11,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.r009.candidate",
+ "js_sha256": "efe3372bee3a8605a893579889d978c6f7691da4ab7a3680a1e14419e247e8d4",
+ "js_bytes": 6646,
+ "name": "chads-profile",
+ "wasm_sha256": "efe3372bee3a8605a893579889d978c6f7691da4ab7a3680a1e14419e247e8d4",
+ "hlir_sha256": "e64a38c6d6c2198ff0876520bb129523efa9fd60668043630df8df4faf71f9ae"
+}

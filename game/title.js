@@ -1,5 +1,5 @@
 // The title window (chads-title-window.cpp) on a 2D canvas: the reel, the heading, the six rows,
-// the modal panels (Arena, Multiplayer, Bot Battle, Replay, Settings, Video, Controls, Audio), their
+// the modal panels (Arena, Multiplayer, Bot Battle, Replay, Profile, Settings, Video, Controls, Audio), their
 // keys, clicks, hints and notices, rule for rule. What a page cannot do stays visible and says so:
 // the Expedition (the campaign) is marked "Windows only". Multiplayer's Host Game and Join Game,
 // Bot Battle, Local practice and Replay run here; LAN games link browser to browser (game/lan.js).
@@ -10,12 +10,25 @@ import { say, P, replayWords, loadingWords } from "./uitext.js";
 import { MosaicInstance } from "../engine/mosaic.js";
 import { instantiate } from "../engine/chads-title.bindings.js";
 import { shipped } from "./shipped.js";
+import * as profile from "./profile.js";
 
 const W = 1200, H = 675;
 const TITLE_X = 69, TITLE_Y = 357, TITLE_ROW = 42;
-export const BATTLE_MAPS = [0, 1, 3, 4, 2];
+export const BATTLE_MAPS = [0, 1, 3, 4, 2, 7, 8, 9];
 export const BATTLE_BOT_COUNTS = [3, 7, 11, 15, 19];
 export const BATTLE_SKILL_CODES = [1, 0, 2];
+// r232: the mode both the Bot Battle and Multiplayer rows choose (the module's state word 25): 0
+// Free for all, 1 Red vs Blue, 2 Capture the Flag, and 3, 4, 5 the same three in low gravity.
+// Capture the Flag is played on flag maps only: Bot Battle map indexes 0, 5, 6, 7 (the depot, High
+// Rise, Twin Keeps, The Crucible) and the host's map choices 0, 3, 4, 5, 6. The module never
+// leaves it chosen elsewhere; if it came in so, the match is Red vs Blue. teamsMap: the host's
+// choice 3, the depot in red and blue teams, where Free for all plays as Red vs Blue.
+export const battleFlags = (mapIndex) => mapIndex === 0 || mapIndex >= 5;
+export const hostFlags = (choice) => choice !== 1 && choice !== 2;
+export function modeRules(mode, flags, teamsMap = false) {
+  const kind = mode % 3;
+  return { teams: teamsMap || kind !== 0, ctf: kind === 2 && flags, low: mode >= 3 };
+}
 const HEADING = font(92, 700), SUBHEADING = font(34, 700), UI = font(24, 600), TAG = font(16, 600);
 
 // chads_replays::describe's label for a saved web replay.
@@ -23,7 +36,7 @@ export function replayLabel(r) {
   const d = new Date(r.date), map = r.cfg.map;
   // chads_replays: a host records "multiplayer" or "bot-battle", a joining player "joined".
   return replayWords(d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), r.cfg.joined ? 0 : r.cfg.practice ? 1 : 2,
-                     Number.isInteger(map) && map >= 0 && map < 7 ? map : 7, Math.floor(r.ticks / 30));
+                     Number.isInteger(map) && map >= 0 && map < 10 ? map : 10, Math.floor(r.ticks / 30));
 }
 
 // The reel: the native title-reel.pak's 792 frames (720 x 405, 24 fps), re-encoded for the web
@@ -83,6 +96,7 @@ const TRUTHS = new Set(["fullscreen", "invert_x", "invert_y"]);
 const CHANGES = [null, "controls", "fps", "fullscreen", "camera", "scope", "audio"];
 const FONTS = [[HEADING, 92], [SUBHEADING, 34], [UI, 24], [TAG, 16]];
 const SIZE = 2832, MENU = 222 * 8, LABELS = 2032, LABEL_ROOM = 160, NOTE_AT = 752, NOTE_ROOM = 512;
+const PROFILE = 10, PROFILE_LINES = 6, LINE_ROOM = 128;   // r232: the Profile panel's lines lie where the replay labels do
 const files = await shipped("chads-title");
 const fromUtf8 = new TextDecoder(), utf8 = new TextEncoder(), line = new Uint8Array(2560);
 const cut = (text, room) => { let t = utf8.encode(text); if (t.length > room) { let end = room; while (end > 0 && (t[end] & 0xC0) === 0x80) --end; t = t.subarray(0, end); } return t; };
@@ -109,6 +123,33 @@ const platform = instantiate(files.module, {
 const body = new MosaicInstance(files.module, files.meta, platform.exports);
 export const titleStats = { runs: 0, refused: 0 };
 
+// r232: the Profile panel's lines, from the profile's 144 words (profile.js: the rules are the
+// sealed module's; the words are the page's phrases). A map's name is the one a replay's label has.
+const mapName = (map) => replayWords(0, 1, 0, 0, 0, Number.isInteger(map) && map >= 0 && map < 10 ? map : 10, 0).split("  \u00b7  ")[2];
+function matchLine(h) {
+  const kind = h.rules & 3;
+  const mode = say(kind === 2 ? P.mode_capture_the_flag : kind === 1 ? P.mode_red_vs_blue : P.mode_free_for_all) + (h.rules & 4 ? say(P.mode_low_gravity) : "");
+  return say(P.profile_match, say(h.ended === 1 ? P.profile_won : h.ended === 2 ? P.profile_left : P.profile_lost), mapName(h.map), mode)
+    + say(P.profile_score, h.kills, h.deaths);
+}
+export function profileLines(words) {
+  const v = profile.view(words), e = profile.earned(words);
+  const lines = [say(P.profile_level, e.level, v.matches, v.wins),
+                 say(P.profile_kills, v.kills, v.deaths, v.shots > 0 ? Math.floor(v.hits * 100 / v.shots) : 0),
+                 say(P.profile_best, v.streak, Math.floor(v.longestCm / 100), v.captures),
+                 say(P.profile_looks, e.open, profile.LOOKS)];
+  if (!v.history.length) lines.push(say(P.profile_no_matches));
+  for (const h of v.history.slice(0, 2)) lines.push(matchLine(h));
+  return lines;
+}
+// The chosen look's place among the open looks (1 the first) and how many are open.
+export function lookPlace(words) {
+  const e = profile.earned(words);
+  let place = 1;
+  for (let k = 0; k < words[16]; ++k) if (e.mask >> k & 1) ++place;
+  return [place, e.open];
+}
+
 export class Title {
   // hooks: play(outcome) -> Promise (the game starts; rejects with a reason), replays() -> Promise
   // of [{id, label}], settings(s, changed) applies settings at once, quit().
@@ -119,16 +160,19 @@ export class Title {
     this.started = performance.now();
     this.active = false; this.loading = false; this.closing = false; this.presented = 0;
     this.hostMap = 0; this.hostEnemies = true;
-    this.battleMapIndex = 0; this.battleBotsIndex = 4; this.battleSkillIndex = 1; this.battleTeams = true; this.battleWatch = false;
+    // r232: battleMode is the mode of both Bot Battle and Multiplayer (see modeRules above).
+    this.battleMapIndex = 0; this.battleBotsIndex = 4; this.battleSkillIndex = 1; this.battleMode = 0; this.battleWatch = false;
     this.replays = []; this.after = []; this.testing = false;
+    this.profile = null; this.profileLines = []; this.lookPlace = 0; this.looksOpen = 0;
   }
-  // kind: the panel in front (0 the title's rows, 1 Arena, 2 Bot Battle, 3 Replay, 4 Multiplayer, 5 Settings, 6 Video, 7 Controls, 8 Audio).
+  // kind: the panel in front (0 the title's rows, 1 Arena, 2 Bot Battle, 3 Replay, 4 Multiplayer, 5 Settings, 6 Video, 7 Controls, 8 Audio,
+  // 10 Profile).
   reset() { this.kind = 0; this.selected = 0; this.noticeCode = 0; this.noticeText = ""; this.editSensitivity = -1; this.editDigits = ""; }
   // A notice of the page's own (a reason a match did not start, a connection test's result).
   set notice(text) { if (text) { this.noticeCode = 255; this.noticeText = String(text); } else { this.noticeCode = 0; this.noticeText = ""; } }
   get notice() { return this.noticeCode === 255 ? this.noticeText : null; }
   battleCode() {
-    return { map: BATTLE_MAPS[this.battleMapIndex], teams: this.battleTeams, watch: this.battleWatch,
+    return { map: BATTLE_MAPS[this.battleMapIndex], ...modeRules(this.battleMode, battleFlags(this.battleMapIndex)), watch: this.battleWatch,
              skill: BATTLE_SKILL_CODES[this.battleSkillIndex], bots: BATTLE_BOT_COUNTS[this.battleBotsIndex] };
   }
   // One run of the module: op 1 a key, 2 the left button down, 3 the right button up, 4 draw, 5 draw the notice.
@@ -138,7 +182,7 @@ export class Title {
     word(3, this.replays.length); word(5, s.fps); word(6, s.fullscreen ? 1 : 0); word(7, s.mouse_x); word(8, s.mouse_y); word(9, s.invert_x ? 1 : 0); word(10, s.invert_y ? 1 : 0);
     word(11, s.camera + 1); word(12, s.scope_fov); word(13, s.scope_sensitivity); word(14, s.master_volume); word(15, s.music_volume); word(16, s.effects_volume);
     word(17, this.editSensitivity + 1); word(18, Math.floor(performance.now() / 500) % 2 === 1 ? 1 : 0);
-    word(20, this.battleMapIndex); word(21, this.battleTeams ? 1 : 0); word(22, BATTLE_BOT_COUNTS[this.battleBotsIndex]); word(23, this.battleSkillIndex);
+    word(20, this.battleMapIndex); word(21, this.battleMode); word(22, BATTLE_BOT_COUNTS[this.battleBotsIndex]); word(23, this.battleSkillIndex);
     word(24, this.battleWatch ? 1 : 0); word(25, this.hostMap); word(26, this.hostEnemies ? 1 : 0);
     word(27, this.editDigits.length);
     for (let k = 0; k < this.editDigits.length; ++k) body.bytes[240 + k] = this.editDigits.charCodeAt(k);
@@ -147,8 +191,11 @@ export class Title {
     m(0, op); m(1, key); m(2, again ? 1 : 0); m(3, ch); m(4, this.kind); m(5, this.selected); m(6, this.noticeCode); m(7, this.replays.length);
     d.setFloat64(MENU + 64, x, true); d.setFloat64(MENU + 72, y, true);
     m(10, this.hostMap); m(11, this.hostEnemies ? 1 : 0); m(12, this.battleMapIndex); m(13, this.battleBotsIndex); m(14, this.battleSkillIndex);
-    m(15, this.battleTeams ? 1 : 0); m(16, this.battleWatch ? 1 : 0); m(17, this.hooks.testConnection && !this.testing ? 1 : 0); m(18, this.loading ? 1 : 0);
-    this.replays.forEach((r, k) => { const t = cut(r.label, LABEL_ROOM); m(20 + k, t.length); body.bytes.set(t, LABELS + LABEL_ROOM * k); });
+    m(15, this.battleMode); m(16, this.battleWatch ? 1 : 0); m(17, this.hooks.testConnection && !this.testing ? 1 : 0); m(18, this.loading ? 1 : 0);
+    if (this.kind === PROFILE) {
+      this.profileLines.slice(0, PROFILE_LINES).forEach((text, k) => { const t = cut(text, LINE_ROOM); m(20 + k, t.length); body.bytes.set(t, LABELS + LINE_ROOM * k); });
+      m(26, this.lookPlace); m(27, this.looksOpen);
+    } else this.replays.forEach((r, k) => { const t = cut(r.label, LABEL_ROOM); m(20 + k, t.length); body.bytes.set(t, LABELS + LABEL_ROOM * k); });
     active = this; this.after = [];
     const r = body.runLength(SIZE);
     active = null;
@@ -161,7 +208,7 @@ export class Title {
     for (let k = 0; k < out(4); ++k) digits += String.fromCharCode(out(5 + k));
     this.editDigits = digits;
     this.hostMap = out(20); this.hostEnemies = out(21) === 1; this.battleMapIndex = out(22); this.battleBotsIndex = out(23); this.battleSkillIndex = out(24);
-    this.battleTeams = out(25) === 1; this.battleWatch = out(26) === 1;
+    this.battleMode = out(25); this.battleWatch = out(26) === 1;
     const taken = out(27) === 1, after = this.after;
     this.after = [];
     for (const [what, value] of after) this.carry(what, value);
@@ -169,11 +216,15 @@ export class Title {
   }
   // What the module asked for, once its run has returned.
   carry(what, value) {
-    const map = this.hostMap === 3 ? 0 : this.hostMap, teams = this.hostMap === 3;
+    // the host's map choice: 3 is the depot in red and blue teams; 4, 5, 6 (r232) are High Rise,
+    // Twin Keeps and The Crucible, maps 7, 8, 9
+    const map = this.hostMap === 3 ? 0 : this.hostMap >= 4 ? this.hostMap + 3 : this.hostMap;
+    // r232: teams, ctf and low from the mode; with choice 3 Free for all plays as Red vs Blue
+    const rules = modeRules(this.battleMode, hostFlags(this.hostMap), this.hostMap === 3);
     if (what === 1) this.play({ kind: "replay", id: this.replays[value].id });
     else if (what === 2) this.play({ kind: "battle", ...this.battleCode() });
-    else if (what === 3) this.play({ kind: "host", map, teams, enemies: this.hostEnemies });
-    else if (what === 4) this.play({ kind: "practice", map, teams, enemies: this.hostEnemies });
+    else if (what === 3) this.play({ kind: "host", map, ...rules, enemies: this.hostEnemies });
+    else if (what === 4) this.play({ kind: "practice", map, ...rules, enemies: this.hostEnemies });
     else if (what === 5) { if (this.hooks.join) this.hooks.join(); }
     else if (what === 6) {
       // r210: the STUN lookup an invite makes, alone; the result is the panel's hint line.
@@ -183,6 +234,19 @@ export class Title {
     } else if (what === 7) this.openReplays();
     else if (what === 8) this.quit();
     else if (what === 10) { if (this.hooks.settings) this.hooks.settings(this.settings, CHANGES[value]); }
+    else if (what === 14) this.openProfile(value);
+  }
+  // r232: the Profile panel: way 0 reads the stored profile (the panel opens), 1 chooses the next
+  // open look, 2 the one before, and stores it. A profile that cannot be read or stored never
+  // stops the title: the panel then shows what it has.
+  openProfile(way) {
+    try {
+      let words = way && this.profile ? this.profile : profile.load();
+      if (way) { words = profile.changeLook(words, way); profile.save(words); }
+      this.profile = words;
+      this.profileLines = profileLines(words);
+      [this.lookPlace, this.looksOpen] = lookPlace(words);
+    } catch { this.profile = null; this.profileLines = []; this.lookPlace = 0; this.looksOpen = 0; }
   }
   async openReplays() {
     this.replays = [];

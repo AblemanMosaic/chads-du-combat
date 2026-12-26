@@ -4,13 +4,13 @@
  "outputBase": 1048576,
  "arenaBase": 2097152,
  "fuel": "150000000",
- "memoryBytes": 8231712,
- "functions": 124,
+ "memoryBytes": 8231720,
+ "functions": 125,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "924236717d4beb7e820d7f63518ac506f7a2428045f21fc2a16672807edcaca3",
- "js_bytes": 103323,
+ "js_sha256": "156f44aa091bfa97558663597dd536eb2c0a26af0aa9e047cc2add3149213830",
+ "js_bytes": 104044,
  "name": "world-motion",
- "wasm_sha256": "924236717d4beb7e820d7f63518ac506f7a2428045f21fc2a16672807edcaca3",
- "hlir_sha256": "f06b5dd1ffb8721c65a831e3c7247ba5d479693cce073e6e6e95ec628f13cabe"
+ "wasm_sha256": "156f44aa091bfa97558663597dd536eb2c0a26af0aa9e047cc2add3149213830",
+ "hlir_sha256": "8068cada842dd03f6a1b98293ca2a7ba3421f224774a124039c86fee65951fd2"
 }

@@ -19,12 +19,13 @@ export class ViewComposer {
     if (out[0] !== 1) throw new Error("view refused the world record");
     this.map = map;
   }
-  compose(wire, yaw, pitch, scopeFov, cameraIndex, width, height) {
+  // look (r232): the own figure's look, 1..14, or 0 for the seat's own
+  compose(wire, yaw, pitch, scopeFov, cameraIndex, width, height, look = 0) {
     const w = this.words.reset();
     w.w(50).bytes(new Uint8Array(wire));
     w.f(yaw).f(pitch).f(scopeFov);
     w.view.setUint32(w.at, cameraIndex, true); w.view.setUint32(w.at + 4, width, true);
-    w.view.setUint32(w.at + 8, height, true); w.view.setUint32(w.at + 12, 0, true);
+    w.view.setUint32(w.at + 8, height, true); w.view.setUint32(w.at + 12, look >>> 0, true);
     w.at += 16;
     const input = w.view8();
     this.m.bytes.set(input, 0);

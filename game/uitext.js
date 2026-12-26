@@ -71,12 +71,12 @@ export const escHeading = (page) => run(3, page, 0, [], []);
 // hostMap, enemies, label }) and a panel's heading (part 0), subtitle (1) or hint (2).
 export function titleRow(kind, row, state) {
   const v = rowValues(state.settings, state.settings.camera, state.settings.scope_fov, state.editRow, state.cursor);
-  v[16] = state.count; v[17] = state.battleMap; v[18] = state.teams ? 1 : 0; v[19] = state.bots; v[20] = state.skill;
+  v[16] = state.count; v[17] = state.battleMap; v[18] = state.mode ?? (state.teams ? 1 : 0); v[19] = state.bots; v[20] = state.skill;
   v[21] = state.watch ? 1 : 0; v[22] = state.hostMap; v[23] = state.enemies ? 1 : 0;
   return run(4, kind, row, v, [kind === 3 ? state.label : state.digits]);
 }
 export const titlePart = (kind, part, replays = 0) => run(5, kind, part, [replays], []);
-// what: 0 joined, 1 multiplayer, 2 bot battle; map 7 and up reads "Arena".
+// what: 0 joined, 1 multiplayer, 2 bot battle; map 10 and up reads "Arena".
 export const replayWords = (month, day, hours, minutes, what, map, seconds) => run(6, 0, 0, [month, day, hours, minutes, what, map, seconds], []);
 export const loadingWords = (whole, millis) => run(7, 0, 0, [whole, millis], []);
 // A contact: set 0 the Annex, 1 the Annex after Chapter 1, 2 Town; part 0 name and role, 1 the

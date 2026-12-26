@@ -9,6 +9,8 @@
 // most home connections; strict networks (some mobile carriers, offices) cannot connect directly.
 // r209: the codes also travel as links (inviteLink / answerLink): the code sits after the # of the
 // page's own address, which browsers never send to the web server.
+// r232: a watch link (watchLink: #watch=<the same invite code>) lets one person watch the match:
+// the host keeps that connection among its Watchers (below), outside the match's players.
 //
 // Same-device test: a host tab and a joining tab of this browser on this machine swap the codes
 // by themselves over a BroadcastChannel; if WebRTC still cannot connect there, the two tabs carry
@@ -26,10 +28,13 @@ const ICE = { iceServers: [{ urls: STUN_SERVER }] };
 const pageAddress = () => location.origin + location.pathname;
 export const inviteLink = (code) => `${pageAddress()}#join=${code}`;
 export const answerLink = (code) => `${pageAddress()}#answer=${code}`;
+export const watchLink = (code) => `${pageAddress()}#watch=${code}`;          // r232
+// r232: whether what was pasted or opened is a watch link (a bare code never is).
+export const isWatchLink = (text) => /#watch=[A-Za-z0-9_-]/.test(String(text || "").replace(/\s+/g, ""));
 // What was pasted or opened: a bare code, or a link that carries one.
 export function codeFromText(text) {
   const t = String(text || "").replace(/\s+/g, "");
-  const m = /#(?:join|answer)=([A-Za-z0-9_-]+)/.exec(t);
+  const m = /#(?:join|answer|watch)=([A-Za-z0-9_-]+)/.exec(t);
   return m ? m[1] : t;
 }
 // An answer link opens in a new tab, not in the tab that hosts: hand the code to the hosting tab of
@@ -258,7 +263,7 @@ export class WindowsLink extends Link {
 // --- the host's side: one invite per joining player -----------------------------------------
 let inviteCounter = 0;
 export class Invite {
-  constructor() { this.id = `${Date.now().toString(36)}-${(++inviteCounter).toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`; this.link = new Link("webrtc"); this.state = "making"; }
+  constructor() { this.id = `${Date.now().toString(36)}-${(++inviteCounter).toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`; this.link = new Link("webrtc"); this.state = "making"; this.watch = false; }   // r232: watch: a watcher's invite
   async make() {
     const pc = new RTCPeerConnection(ICE);
     const channel = pc.createDataChannel("cgpn-ffa-13", { ordered: true });
@@ -279,7 +284,8 @@ export class Invite {
   offerSameDevice(onAnswer) {
     const bc = new BroadcastChannel(SAME_DEVICE);
     this.bc = bc;
-    const announce = () => bc.postMessage({ t: "invite", id: this.id, code: this.code });
+    // r232: a watch invite says so, and a joining tab leaves it alone (Joiner.sameDevice).
+    const announce = () => bc.postMessage(this.watch ? { t: "invite", id: this.id, code: this.code, watch: true } : { t: "invite", id: this.id, code: this.code });
     announce();
     this.announcer = setInterval(announce, 800);
     bc.onmessage = async (e) => {
@@ -294,6 +300,7 @@ export class Invite {
       if (!m || m.id !== this.id) return;
       if (m.t === "answer" && this.state === "waiting") {
         clearInterval(this.announcer);
+        this.watch = false;             // r232: a tab that answers by itself joins to play
         try { await this.accept(m.code); onAnswer && onAnswer(); } catch (err) { onAnswer && onAnswer(err); }
       } else if (m.t === "fallback" && !this.link.open) {
         // WebRTC did not connect between these tabs: the same messages over the channel.
@@ -304,6 +311,56 @@ export class Invite {
   }
   cancel() { clearInterval(this.announcer); if (this.bc) this.bc.close(); if (!this.link.open) this.link.end(); }
   closeSignal() { clearInterval(this.announcer); if (this.bc) { this.bc.close(); this.bc = null; } }
+}
+
+// --- r232: the host's watchers ----------------------------------------------------------------
+// People who opened a watch link: they get the snapshots the players get and send their heartbeat
+// lines, but they are no part of the match. This holds them apart from the players: the page
+// (main.js) never tells the match's worker about a watcher (no join, no line, no drop), so seats,
+// state hashes and replays are the same with and without them. No DOM and no wire code here:
+// tools/check_lan.js drives it in Node.
+export const WATCH_CAP = 6;               // each watcher is one more full stream of the host's upload
+export const WATCH_SILENCE_MS = 8000;     // as a player: dropped after 8 s without a line
+export class Watchers {
+  constructor() { this.map = new Map(); this.names = 0; }
+  get size() { return this.map.size; }
+  get full() { return this.map.size >= WATCH_CAP; }
+  values() { return this.map.values(); }
+  get(id) { return this.map.get(id) || null; }
+  // A watch link's connection opened. Returns the watcher's record, or null when the cap is reached.
+  add(id, link, now) {
+    if (this.full || this.map.has(id)) return null;
+    const w = { id, link, sent: null, seq: 0, held: 0, lines: 0, heard: now, number: ++this.names };
+    this.map.set(id, w);
+    return w;
+  }
+  // A line arrived from a watcher: it is not read, only the time is kept.
+  heard(id, now) { const w = this.map.get(id); if (w) { w.heard = now; ++w.lines; } return !!w; }
+  remove(id) { const w = this.map.get(id) || null; this.map.delete(id); return w; }
+  // One tick's snapshot to every watcher. sections(): the snapshot's canonical sections (asked once,
+  // and only when someone is there to send to; null: no valid snapshot this tick); code(sections,
+  // sent): the framed bytes against what that watcher was last sent, or null when too large.
+  // Returns {sent, silent, failed}: silent and failed watchers are still held; the caller ends them.
+  send(now, sections, code) {
+    const out = { sent: 0, silent: [], failed: [] };
+    let s;
+    for (const w of this.map.values()) {
+      if (now - w.heard > WATCH_SILENCE_MS) { out.silent.push(w); continue; }
+      if (!w.link.open) continue;
+      if (w.link.buffered > 1 << 20) { ++w.held; continue; }
+      if (s === undefined) s = sections() || null;
+      if (!s) continue;
+      const bytes = code(s, w.sent);
+      if (!bytes) { out.failed.push(w); continue; }
+      w.link.send(bytes);
+      w.sent = s; ++w.seq; ++out.sent;
+    }
+    return out;
+  }
+  closeAll() {
+    for (const w of this.map.values()) { w.link.onclose = null; w.link.end(); }
+    this.map.clear();
+  }
 }
 
 // --- the joining side -------------------------------------------------------------------------
@@ -351,7 +408,7 @@ export class Joiner {
     bc.onmessage = async (e) => {
       const m = e.data;
       if (!m) return;
-      if (m.t === "invite" && !taken) {
+      if (m.t === "invite" && !taken && !m.watch) {   // r232: a watch invite is for a watch link
         taken = m.id;
         try {
           const code = await this.answer(m.code);

@@ -3,8 +3,8 @@
 // built from the Mosaic match's ArenaMatchFrame exactly as arena_match_snapshot_json writes it
 // and arena_snapshot_decode_json reads it back (fixed-point fields rounded as std::to_chars does).
 
-export const MAP_KEYS = ["depot", "classic", "annex", "yard", "town", "annex2", "square"];
-export const MAP_TITLES = ["Depot", "Classic", "Market Annex", "Signal Yard", "Town", "Annex II", "Square"];
+export const MAP_KEYS = ["depot", "classic", "annex", "yard", "town", "annex2", "square", "highrise", "keeps", "crucible"];
+export const MAP_TITLES = ["Depot", "Classic", "Market Annex", "Signal Yard", "Town", "Annex II", "Square", "High Rise", "Twin Keeps", "The Crucible"];
 export const PLAYERS = 20;
 export const FRAME_BYTES = 11016;
 export const WIRE_BYTES = 10232;
@@ -84,14 +84,27 @@ const LIFETIME = (kind) => (kind === 2 ? 1.60 : kind === 3 ? 1.40 : 1.85);
 // frame: Uint8Array(11016) (command 66); smoke: Uint8Array of 20-byte records (command 67);
 // bots: the bots mask (command 70). Returns the ArenaWireSnapshot bytes, or null where the JSON
 // would be invalid (arena_match_snapshot_json's -2).
-export function wireSnapshot(frame, smoke, smokeCount, bots, slot, out = new ArrayBuffer(WIRE_BYTES)) {
+// r232: rules (the engine's, command 84; null for a match without options) puts the options in
+// word 10228 and the red and blue flags in the spare words of rows 0 and 1, as
+// arena-snapshot-native.cpp packs them: state | carrier << 2 | x << 7 | z << 19 (quarter metres
+// from -512) and the height (twentieths of a metre from -100).
+const grid = (value, from, scale, most) => { const cell = Math.floor((value - from) * scale + 0.5); return !(cell >= 0) ? 0 : cell > most ? most : cell; };
+export function packFlag(state, carrier, x, z) {
+  return ((state & 3) | (carrier & 31) << 2 | grid(x, -512, 4, 4095) << 7 | grid(z, -512, 4, 4095) << 19) >>> 0;
+}
+export function flagOf(wire, team) {
+  const w = wire instanceof DataView ? wire : new DataView(wire), p = w.getUint32(64 + 128 * team + 44, true);
+  return { state: p & 3, carrier: (p >>> 2) & 31, x: ((p >>> 7) & 4095) / 4 - 512, z: ((p >>> 19) & 4095) / 4 - 512,
+           y: w.getUint32(64 + 128 * team + 124, true) / 20 - 100 };
+}
+export function wireSnapshot(frame, smoke, smokeCount, bots, slot, out = new ArrayBuffer(WIRE_BYTES), rules = null) {
   const f = new DataView(frame.buffer, frame.byteOffset, FRAME_BYTES);
   const s = new DataView(smoke.buffer, smoke.byteOffset, smokeCount * 20);
   const w = new DataView(out);
   new Uint8Array(out).fill(0);
   const now = f.getFloat64(48, true);
   const mapId = f.getUint32(28, true);
-  if (mapId > 6) return null;
+  if (mapId > 9) return null;
   w.setUint32(0, mapId, true);
   w.setUint32(4, slot, true);
   w.setUint32(8, f.getUint32(4, true), true);                 // round
@@ -199,6 +212,14 @@ export function wireSnapshot(frame, smoke, smokeCount, bots, slot, out = new Arr
   }
   w.setUint32(48, n, true);
   w.setUint32(10224, bots >>> 0, true);
+  if (rules && rules[0]) {
+    w.setUint32(10228, rules[0] & 7, true);
+    for (let flag = 0; flag < 2; ++flag) {
+      const r = 1 + 5 * flag;
+      w.setUint32(64 + 128 * flag + 44, packFlag(rules[r], rules[r + 1], rules[r + 2], rules[r + 4]), true);
+      w.setUint32(64 + 128 * flag + 124, grid(rules[r + 3], -100, 20, 65535), true);
+    }
+  }
   return out;
 }
 

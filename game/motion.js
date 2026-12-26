@@ -22,6 +22,7 @@ export class Prediction {
     this.calls = 0; this.refused = 0;
   }
   reset() { this.have = false; this.ready = false; }
+  low = false;        // r232: the match plays in low gravity (the page sets it from the match's options)
   // ready: a position is being shown. Clearing it (the page does when a watched view takes over) tells the rule.
   get ready() { return this.shown; }
   set ready(on) { this.shown = !!on; if (!on) this.ask(1); }
@@ -50,6 +51,7 @@ export class Prediction {
     m.setUint32(24, c.sprint ? 1 : 0, true);
     m.setUint32(28, c.jump && fuel > 0 ? 1 : 0, true);     // an empty tank gives no thrust
     m.setUint32(32, c.jump_press >>> 0, true);
+    if (this.low) m.setUint32(36, 1279721473, true);       // r232: the step falls as a low gravity match's
     w.bytes(new Uint8Array(m.buffer)).w(this.jumpPress).f(fraction);
     ++this.calls;
     const out = this.body.run(w.view8()).output;

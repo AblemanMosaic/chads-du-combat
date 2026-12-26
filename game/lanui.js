@@ -6,9 +6,11 @@
 //     of this browser (same-device test).
 //   HOST GAME (the LAN host's "Invite players"): the invite code for the next player, the box for
 //     their answer code, the players in the match.
-import { inviteLink, answerLink, codeFromText } from "./lan.js";
+import { inviteLink, answerLink, watchLink, codeFromText } from "./lan.js";
 import { say, P } from "./uitext.js";
 const $ = (id) => document.getElementById(id);
+
+// r232: the watch links' words are page phrases 142 to 154 (build/ui-phrases.json).
 
 function el(tag, attrs = {}, ...children) {
   const e = document.createElement(tag);
@@ -49,10 +51,12 @@ export class LanScreens {
   }
 
   // r209: copies the code as a link the other player only has to open.
-  linkButton(area, toLink, label) {
+  // r232: before (optional) runs first with the code; when it answers false nothing is copied.
+  linkButton(area, toLink, label, before = null) {
     const b = el("button", { class: "row-button", type: "button", onclick: async () => {
       const code = codeFromText(area.value);
       if (!/^CDC[IA]1-/.test(code)) return;
+      if (before && before(code) === false) return;
       const link = toLink(code);
       try { await navigator.clipboard.writeText(link); } catch { const t = area.value; area.value = link; area.select(); document.execCommand && document.execCommand("copy"); area.value = t; }
       b.textContent = say(P.copied); setTimeout(() => { b.textContent = label; }, 1500);
@@ -111,6 +115,8 @@ export class LanScreens {
 
   // --- HOST GAME (invite players) ------------------------------------------------------------
   // actions: newInvite() -> Promise<code>, accept(code) -> Promise, players() -> [{name, state}], done()
+  // r232: and watch(on) -> "" or why not (the invite shown is a watcher's, or a player's again),
+  // watchers() -> how many are watching.
   host(actions) {
     this.show("host");
     const hint = el("p", { class: "hint" }, "");
@@ -136,11 +142,23 @@ export class LanScreens {
     });
     fresh.addEventListener("click", makeInvite);
     back.addEventListener("click", () => { actions.done(); this.close(); });
+    // r232: the same invite as a watch link (#watch=): whoever opens it watches and takes no seat.
+    // The invite is a watcher's from this press, and a player's again when "Copy link" is pressed.
+    const playLink = this.linkButton(invite, inviteLink, say(P.copy_link), () => {
+      if (actions.watch) actions.watch(false);
+      if (hint.textContent === say(P.watch_link_copied)) hint.textContent = say(P.copy_link_gives_one_player);
+    });
+    const watchButton = this.linkButton(invite, watchLink, say(P.copy_watch_link), () => {
+      const why = actions.watch ? actions.watch(true) : say(P.watch_not_ready);
+      if (why) { hint.textContent = why; return false; }
+      hint.textContent = say(P.watch_link_copied);
+    });
+    watchButton.id = "watchLink";
     this.panel.replaceChildren(
       el("h2", { id: "lanHeading" }, say(P.host_game)),
       el("div", { class: "sub" }, say(P.one_invite_per_player_over)),
       el("div", { class: "label" }, say(P.t_1_invite_for_the_next)),
-      el("div", { class: "pair" }, invite, this.linkButton(invite, inviteLink, say(P.copy_link))),
+      el("div", { class: "pair" }, invite, playLink, watchButton),
       el("div", { class: "label" }, say(P.t_2_the_player_s_answer)),
       el("div", { class: "pair" }, answer, add),
       list,
@@ -152,6 +170,8 @@ export class LanScreens {
     this.refresh = () => {
       const players = actions.players();
       list.textContent = players.length ? say(P.in_the_match) + players.map((p) => say(P.player_state, p.name, p.state)).join(say(P.between_players)) : say(P.no_one_has_joined_yet);
+      const watching = actions.watchers ? actions.watchers() : 0;       // r232: nothing added while no one watches
+      if (watching) list.textContent += (players.length ? say(P.between_players) : " ") + say(P.watching_count) + watching;
     };
     this.status = (text) => { hint.textContent = text; };
     this.reinvite = makeInvite;

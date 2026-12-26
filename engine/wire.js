@@ -146,7 +146,7 @@ export function pack(sections) {
 // then drops the link); the checks are the ones that a host's own snapshot could fail.
 export function snapshotOf(sections, out = new ArrayBuffer(WIRE_BYTES)) {
   const h = sections[0];
-  if (sections.length !== 9 || h.length !== 32) return null;
+  if (sections.length !== 9 || (h.length !== 32 && h.length !== 46)) return null;   // r232: 46 with match options
   // The largest section that passes is 255 rows; one too long to cross is refused like any other.
   for (let index = 1; index < 9; ++index) if (sections[index].length > SECTION_MOST) return null;
   command(4, 0);
