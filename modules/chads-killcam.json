@@ -7,7 +7,7 @@
  "memoryBytes": 1344,
  "functions": 2,
  "nan": "x64",
- "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
+ "target": "mosaic.sh2.wasm.f64.r009.candidate",
  "js_sha256": "a9a10dc617b90cff1aee32dff79960626c60b3b0f427159f0a0b490bbda756d0",
  "js_bytes": 1539,
  "name": "chads-killcam",

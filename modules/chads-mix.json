@@ -7,7 +7,7 @@
  "memoryBytes": 33800,
  "functions": 1,
  "nan": "x64",
- "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
+ "target": "mosaic.sh2.wasm.f64.r009.candidate",
  "js_sha256": "71b8b04ff98ed733f35e3ba08a391efef8afb6dd6442f1311beefd3df0396e86",
  "js_bytes": 1209,
  "name": "chads-mix",

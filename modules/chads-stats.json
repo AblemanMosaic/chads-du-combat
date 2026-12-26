@@ -7,7 +7,7 @@
  "memoryBytes": 446592,
  "functions": 26,
  "nan": "x64",
- "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
+ "target": "mosaic.sh2.wasm.f64.r009.candidate",
  "js_sha256": "c3696f630bd6560cc630bb58a2fd25c4ae655508c679a5eec2e68d560016addd",
  "js_bytes": 21694,
  "name": "chads-stats",

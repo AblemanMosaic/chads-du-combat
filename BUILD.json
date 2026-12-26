@@ -1,14 +1,14 @@
 {
  "schema": "chads.web-game.build.v1",
  "build": {
-  "id": "1eb52454",
-  "label": "r230"
+  "id": "cb6e84b2",
+  "label": "r231"
  },
  "license": "All rights reserved (LICENSE.txt)",
  "local_only": true,
  "compiler": {
-  "r003_compiler_sha256": "b117806eeeb638701e0aca5eae51578398d1609129177a6a713ff081a314c931",
-  "js_target_sha256": "1b2fb8ef116b6724d46feb3ca789a5a07c4858dd5b2d22d38f425c8f342bc7af"
+  "r003_compiler_sha256": "6f1b66747363c6471f25a6aa2fa5b13062ae3a59c21ed0b6a64dab949f751860",
+  "js_target_sha256": "4efeaa33fcb004cf30477547f9fef5fe7081b10474a66fa0c41f32884b0865e8"
  },
  "modules": {
   "world-match-web": {
@@ -193,7 +193,7 @@
   "native_jpeg_bytes_mean": 45715,
   "web_jpeg_bytes_mean": 24573
  },
- "total_bytes": 50513955,
+ "total_bytes": 50524846,
  "files": [
   {
    "file": "assets/ableman-mosaic-sun-320.png",
@@ -312,28 +312,28 @@
   },
   {
    "file": "engine/chads-hud-text.bindings.js",
-   "bytes": 17599,
-   "sha256": "1770e99cb5dc1ee70a1ad61a97d441e90dbb14fb36c762588c9e990f54f2f950"
+   "bytes": 19806,
+   "sha256": "888db0e3b444063a7734674f2f88c634ab7f90ca24fd44d453d5e02a8365a3e7"
   },
   {
    "file": "engine/chads-match-text.bindings.js",
-   "bytes": 18147,
-   "sha256": "ccf412ce2a8a25afa44dca7fcb40bb7a8d0c25ceae2aeae9063004b24c4a2dbd"
+   "bytes": 20354,
+   "sha256": "7bb1380a1651514eb02a61a037395fd9447a8daae2a83e368f843172c8824ef1"
   },
   {
    "file": "engine/chads-menu.bindings.js",
-   "bytes": 18070,
-   "sha256": "b5fe5c003c4802236ae69eb1122d4b0aaeb29ee962e521a827769433304af8f0"
+   "bytes": 20277,
+   "sha256": "b0adb0b5740c4f412419dd02d6eca532dac003481780c79017c8ac0d9de33844"
   },
   {
    "file": "engine/chads-title.bindings.js",
-   "bytes": 18275,
-   "sha256": "14f6756b38cda3a7779dfbcb38a9326bff3c894a0e41d59a0f744a47cf215613"
+   "bytes": 20482,
+   "sha256": "b5f561088dcb42ae0c13df06fe407c68464899c354603fffa8353202a934316f"
   },
   {
    "file": "engine/chads-ui-text.bindings.js",
-   "bytes": 17425,
-   "sha256": "246dee4604eaa3bbfcb6cce11aa339f4e5bd08b1cafd9887fcee159edee31b3c"
+   "bytes": 19632,
+   "sha256": "95abfff30493c575f85aa94131665c4671ab346e005ca178f065c489a1895aaa"
   },
   {
    "file": "engine/engine.js",
@@ -537,8 +537,8 @@
   },
   {
    "file": "modules/arena-input.json",
-   "bytes": 486,
-   "sha256": "0ea5648d950b3154ba54c7835afc0512b1759085606a4326effa54d75751638a"
+   "bytes": 480,
+   "sha256": "d52a1d53166b2218dd643a1907c4ebae769d59bbd69f2e4ac1cdbd9696488823"
   },
   {
    "file": "modules/arena-input.wasm",
@@ -547,8 +547,8 @@
   },
   {
    "file": "modules/chads-control.json",
-   "bytes": 501,
-   "sha256": "d955415079bc67affb1d25994ad7e6242fbb98dfa6a5600aca00bc0a568bd453"
+   "bytes": 495,
+   "sha256": "b977eff51604323e6b9a7f2c89dfd324c52329c704cfa0585d4696ad5e37e997"
   },
   {
    "file": "modules/chads-control.wasm",
@@ -557,8 +557,8 @@
   },
   {
    "file": "modules/chads-fx.json",
-   "bytes": 512,
-   "sha256": "423f4ef67cb1ca19e75ece097ceeed4d805671c39c6d2a6bd2b62036c48d81ca"
+   "bytes": 506,
+   "sha256": "cb03b7b49b531d8b2e38aeb3a1e1c64acaec8073651287f29b90541f52ad1e10"
   },
   {
    "file": "modules/chads-fx.wasm",
@@ -567,8 +567,8 @@
   },
   {
    "file": "modules/chads-hud-layout.json",
-   "bytes": 515,
-   "sha256": "e6827788efabfcd5575c32c5fa069109f8b1f4de4096b212ed480822310ed71a"
+   "bytes": 509,
+   "sha256": "64dbcf63cb9a612762d81e4124be508df25b079e2c8230876d33bd7f1489c4ad"
   },
   {
    "file": "modules/chads-hud-layout.wasm",
@@ -582,8 +582,8 @@
   },
   {
    "file": "modules/chads-hud-text.json",
-   "bytes": 569,
-   "sha256": "7c87ab39cf1f2122755ff5544393ac6239fff29f569d1fc2a0cd6739f6a7f522"
+   "bytes": 563,
+   "sha256": "d8fac7093d5595112654a055a17e0dfd1c76e6609a715da30d9a063f6225e336"
   },
   {
    "file": "modules/chads-hud-text.wasm",
@@ -592,8 +592,8 @@
   },
   {
    "file": "modules/chads-keys.json",
-   "bytes": 502,
-   "sha256": "fad5f433c90fc644c16b8b8d4701f713e1ad3a951c7ae36cbb8f0ec8a016ef32"
+   "bytes": 496,
+   "sha256": "eb958407b66756fb81e3f67caf7f702e1ee1e53252b15ac07a7a9cc8f16b0efe"
   },
   {
    "file": "modules/chads-keys.wasm",
@@ -602,8 +602,8 @@
   },
   {
    "file": "modules/chads-killcam.json",
-   "bytes": 503,
-   "sha256": "e4f393f5101f26d6caf67842a24d8b0c23cf47091e1f8f673f00cb9d2e076286"
+   "bytes": 497,
+   "sha256": "dac9160bb101c0ee5dd0f57ef597c71c3123ef400f149e152780bede88c40b64"
   },
   {
    "file": "modules/chads-killcam.wasm",
@@ -617,8 +617,8 @@
   },
   {
    "file": "modules/chads-match-text.json",
-   "bytes": 566,
-   "sha256": "2d139e35891da9a735cc98567e3e76fcc4eb748efa3413a5e178ab9caff89eae"
+   "bytes": 560,
+   "sha256": "a701a26a6373bdce7b490646b7aa82fc1bd7dc25a423942208af739b506e7b6d"
   },
   {
    "file": "modules/chads-match-text.wasm",
@@ -632,8 +632,8 @@
   },
   {
    "file": "modules/chads-menu.json",
-   "bytes": 563,
-   "sha256": "d23a4578d4f1173cb0eeb2ab575c09d3c9753ffec3f9d41814c14da71407b798"
+   "bytes": 557,
+   "sha256": "fde695fed3619b6168458b0188873ff7d580e1b652a7db351e73a5be0d76775b"
   },
   {
    "file": "modules/chads-menu.wasm",
@@ -642,8 +642,8 @@
   },
   {
    "file": "modules/chads-mix.json",
-   "bytes": 507,
-   "sha256": "b08ec1a9d23f545033a2014e5b4b8e282d2be81caa6fe8c9cb97a9b0b983142d"
+   "bytes": 501,
+   "sha256": "c35e1024d519619ae72190aa14488b6847b5f583f4f7dd9f0c275f76c1aa0e0e"
   },
   {
    "file": "modules/chads-mix.wasm",
@@ -652,8 +652,8 @@
   },
   {
    "file": "modules/chads-predict.json",
-   "bytes": 498,
-   "sha256": "7c6fb30fa338ef2072c117b7c2d22b27d100e45d911b8fcb611fc79ab08e26aa"
+   "bytes": 492,
+   "sha256": "ae76a6d2e344f5378826c58bdd9ca8a422ceb50080d65583b3d7d27323176c5c"
   },
   {
    "file": "modules/chads-predict.wasm",
@@ -662,8 +662,8 @@
   },
   {
    "file": "modules/chads-seats.json",
-   "bytes": 493,
-   "sha256": "996f6db1328f4b732ba5297ea323ef46eb7920317658ef4a340e1ca229fd59cb"
+   "bytes": 487,
+   "sha256": "d3a69b8f19d86acf6e562d63fb156669698bdf72d376e865662b2a1a22e307ae"
   },
   {
    "file": "modules/chads-seats.wasm",
@@ -672,8 +672,8 @@
   },
   {
    "file": "modules/chads-session.json",
-   "bytes": 497,
-   "sha256": "3279aedd13e66362d06ff1d606b122b371bf2778d3f8afecc5e4d3e7877b1cb1"
+   "bytes": 491,
+   "sha256": "7981803dfe2fcbaf715bd198149e4a62ed1d001f3517221f70467f0f6a15eb3c"
   },
   {
    "file": "modules/chads-session.wasm",
@@ -682,8 +682,8 @@
   },
   {
    "file": "modules/chads-smooth.json",
-   "bytes": 511,
-   "sha256": "4e7f8dbbc8316efb40b4ec18bd2c8c02157a05f35b62bcb17faef16e3f1f2790"
+   "bytes": 505,
+   "sha256": "4b3f6945f750c7fb05624194337881f3d65ad04dfeefa9f0732600e56e5989b2"
   },
   {
    "file": "modules/chads-smooth.wasm",
@@ -692,8 +692,8 @@
   },
   {
    "file": "modules/chads-sound-cues.json",
-   "bytes": 514,
-   "sha256": "75a6d6f4d0a2cb87f35cdaf8fc2a6589e29f2cae6c612078e14a3b1ceeac6d16"
+   "bytes": 508,
+   "sha256": "bba534a51b3823bddd331849352f35e94cec9dc9eb5b72500f6b7647c7e5330d"
   },
   {
    "file": "modules/chads-sound-cues.wasm",
@@ -702,8 +702,8 @@
   },
   {
    "file": "modules/chads-stats.json",
-   "bytes": 516,
-   "sha256": "2f09b66c3438dd5158be1d8bd0d75c129985fb2f918d5c822fbbf7e4414dc109"
+   "bytes": 510,
+   "sha256": "f1ad17bd8e7f699e51d710bba33e20959759c25cd8659332f5ec1fa38972e63c"
   },
   {
    "file": "modules/chads-stats.wasm",
@@ -712,8 +712,8 @@
   },
   {
    "file": "modules/chads-synth.json",
-   "bytes": 507,
-   "sha256": "769dd5087b1c37290e0d8be79d2148af0b41cefee9f19e2c442f799b14eb64f2"
+   "bytes": 501,
+   "sha256": "ed69283d84b2494958131b1bdf7112dac181b661a1dc33541cdcb9538abc6c6d"
   },
   {
    "file": "modules/chads-synth.wasm",
@@ -727,8 +727,8 @@
   },
   {
    "file": "modules/chads-title.json",
-   "bytes": 564,
-   "sha256": "997c624c30ffa9775f48eaeeccf9b573c17df610cc50bb47fa3f1bd5e912c5bf"
+   "bytes": 558,
+   "sha256": "6c33b3fcdaefe4c28b6923b6f8e9c072a715d6621512b8d239dc2ecb058e5a7b"
   },
   {
    "file": "modules/chads-title.wasm",
@@ -742,8 +742,8 @@
   },
   {
    "file": "modules/chads-ui-text.json",
-   "bytes": 565,
-   "sha256": "0e74f2cb9a2c9c5cd755314f3dda68f733a4fcf1de203a78c83c7ec81c85ca02"
+   "bytes": 559,
+   "sha256": "6a016ef3ac563c30871785c518d75a668129293967f328a20bb93ae34b408743"
   },
   {
    "file": "modules/chads-ui-text.wasm",
@@ -752,8 +752,8 @@
   },
   {
    "file": "modules/chads-wire.json",
-   "bytes": 521,
-   "sha256": "1c53e58969f6470fa55a1fb17db05e1553452ad6616ff18ebecea7bf627bdbd9"
+   "bytes": 515,
+   "sha256": "eedfc4960c739823464a3f7df0aae3a66f4f1e548bef6378e68e52d5413f335a"
   },
   {
    "file": "modules/chads-wire.wasm",
@@ -762,8 +762,8 @@
   },
   {
    "file": "modules/world-match-tiles.json",
-   "bytes": 529,
-   "sha256": "95c149b5428f88d97aa9070db3c9975396f53d80cff69ad0df887e06e2af0c79"
+   "bytes": 523,
+   "sha256": "49a6e521a0280e8685667228662d12b3649fb728b5b683865922fb9a3077b01f"
   },
   {
    "file": "modules/world-match-tiles.wasm",
@@ -772,8 +772,8 @@
   },
   {
    "file": "modules/world-match-web.json",
-   "bytes": 527,
-   "sha256": "b29680e066838a10feb15e07ec8a3b466536cf5736b328c73094a8dea2f19cdb"
+   "bytes": 521,
+   "sha256": "ed3140b6657b188d9332b3bb2208746df2188711fa9f916fc23279db7abbafbb"
   },
   {
    "file": "modules/world-match-web.wasm",
@@ -782,8 +782,8 @@
   },
   {
    "file": "modules/world-motion.json",
-   "bytes": 527,
-   "sha256": "aacc7d34c92031c34a28a11c5eeb128841a3f8fa255975c37dee01b45f70210c"
+   "bytes": 521,
+   "sha256": "35f1f367e1b63cff0b1a481de65c4568be719d8beb31a95b656e3de61345c659"
   },
   {
    "file": "modules/world-motion.wasm",
@@ -792,8 +792,8 @@
   },
   {
    "file": "modules/world-view.json",
-   "bytes": 520,
-   "sha256": "353d8de1a40589ad1c91a7973bd5f9e5b7559c99324c06a18dee6db10d8514e1"
+   "bytes": 514,
+   "sha256": "18aa00e32863a35190188c2139a9d41a34e2747e39ef24a5241377ac380cb5aa"
   },
   {
    "file": "modules/world-view.wasm",

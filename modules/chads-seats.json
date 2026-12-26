@@ -7,7 +7,7 @@
  "memoryBytes": 80,
  "functions": 3,
  "nan": "x64",
- "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
+ "target": "mosaic.sh2.wasm.f64.r009.candidate",
  "js_sha256": "24f8c579e3161eebbfe87d37695b0c4c9591ce2c11cba61ca933ef5b81297b8d",
  "js_bytes": 3069,
  "name": "chads-seats",

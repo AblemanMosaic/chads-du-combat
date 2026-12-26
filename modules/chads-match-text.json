@@ -7,7 +7,7 @@
  "memoryBytes": 5944,
  "functions": 26,
  "nan": "x64",
- "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
+ "target": "mosaic.sh2.wasm.f64.r009.candidate",
  "js_sha256": "b821e206c408877af50aa020312743d0336c020667944fbf590ee79571aae11f",
  "js_bytes": 12543,
  "name": "chads-match-text",

@@ -7,7 +7,7 @@
  "memoryBytes": 11960,
  "functions": 16,
  "nan": "x64",
- "target": "mosaic.sh2.wasm.f64.r005.local-candidate",
+ "target": "mosaic.sh2.wasm.f64.r009.candidate",
  "js_sha256": "a75e9f409312cccd9e8aaf52fd2bc17119172497e89fb0873544044f513b5efb",
  "js_bytes": 10223,
  "name": "chads-sound-cues",
