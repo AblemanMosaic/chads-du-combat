@@ -120,6 +120,13 @@ export function drawPanel(hud, titleWins, mode, winner, bots, self, rows) {
   for (const row of rows) values.push(...row);
   return draw(hud, 7, values);
 }
+// r235: the match-end screen under a panel of `rows` rows: the awards chads-director chose
+// (its command 3: MVP seat, kills, deaths, damage seat, damage, accuracy seat, accuracy %, hold
+// seat, hold seconds) and the seconds to the next match (0: none).
+export function drawEnd(hud, a, countdown, mode, bots, rows) {
+  const w = (x) => BigInt(Math.max(0, Math.floor(x)));
+  return draw(hud, 9, [w(a[0]), w(a[1]), w(a[3]), w(a[4]), w(a[5]), w(a[6]), w(a[7]), w(a[8]), w(countdown), mode, mask(bots), w(rows)]);
+}
 // The replay's timeline: the bar at `played` of `total` seconds and a mark at each of `starts`
 // (seconds). The module takes 171 marks a run: more go in further runs, in order.
 export function drawTimeline(hud, played, total, starts) {

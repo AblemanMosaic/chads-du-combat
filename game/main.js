@@ -18,14 +18,14 @@ import { saveReplay, listReplays, loadReplay, pruneReplays } from "./replays.js"
 import { controlBytes } from "../engine/engine.js";
 import { worldRecords, hudMap, wireSnapshot, MAP_KEYS, MAP_TITLES, WIRE_BYTES, PLAYERS } from "../engine/world.js";
 import { ReplayScan, snapOf, lround } from "./stats.js";
-import { drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner, drawNoHighlights, drawFlagCall, drawPanel, drawTimeline, seatName } from "./words.js";
+import { drawEnd, drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner, drawNoHighlights, drawFlagCall, drawPanel, drawTimeline, seatName } from "./words.js";
 import { KillCam, statsRows } from "./killcam.js";
 import * as keys from "./keys.js";
 import * as director from "./director.js";   // r234: the watch camera's director
 import { MatchMenu, NOTICE } from "./menu.js";
 import { Prediction } from "./motion.js";
 import { Progress } from "./progress.js";
-import { load as loadProfile } from "./profile.js";
+import { load as loadProfile, addMedal as profileMedal } from "./profile.js";
 import { Title, Reel } from "./title.js";
 import * as video from "./settings.js";
 import * as contacts from "./contacts.js";
@@ -50,6 +50,8 @@ const S = {
   // r234: the director has the watch camera (← → hand it to the player, V back), when it last cut and ran, its memory
   director: true, directorCutAt: 0, directorRanAt: -1, directorMemory: null,
   watchCam: { ready: false, seat: -1, deaths: -1, yaw: 0, pitch: 0 },
+  // r235: the free-fly watch camera (F while watching or in a replay): its eye, view and the keys held
+  fly: { on: false, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, held: new Set() },
   mouseMode: 0, locked: false, rightAim: false, leftDown: false, dragDistance: 0, firePending: false,
   paused: false, cameraIndex: 3, scopeFov: 24,
   travelPending: false, travelTo: -1, travelPress: 0,
@@ -256,6 +258,13 @@ function onSnapshot(m) {
     const added = scan.add(t, snap);
     killcam.observe(wire.slice(0), snap, t, added, scan.tracker, watcher);
     if (!watcher) progress.observe(wire, snap, t, scan.tracker);     // r232: the player's own progress
+    // r235: the round's holds and awards (chads-director's command 3), kept as they were at a win
+    const round = w.getUint32(8, true), won = w.getInt32(16, true) >= 0;
+    if (!S.holds || round !== S.holdRound) { S.holds = director.holdMemory(); S.holdRound = round; S.awardsWon = null; }
+    const dt = S.holdTick < 0 || m.tick <= S.holdTick ? 0 : Math.min(1, (m.tick - S.holdTick) / 30);
+    S.holdTick = m.tick;
+    if (!won) { S.awards = director.awards(wire, S.holds, dt); S.awardsWon = null; }
+    else if (!S.awardsWon) S.awardsWon = director.awards(wire, S.holds, dt) || S.awards;
     // The tick just made: the own seat's pose for the prediction (a host's own player only; a
     // native joining client draws its snapshots smoothed, without prediction).
     prediction.low = !!(m.rules && (m.rules[0] & 1));
@@ -311,6 +320,11 @@ function onSnapshot(m) {
     for (let at = 0; at + 8 <= list.length; at += 8)
       if (list[at] === 1 && list[at + 1] >= 9 && list[at + 1] <= 12) {
         S.flagCall = [list[at + 1] - 9 + hill, list[at + 4]]; S.flagCallUntil = performance.now() / 1000 + 3;
+      } else if (list[at] === 2 && list[at + 1] >= 8 && list[at + 1] <= 10) {
+        // r235: a Domination point taken, the listener's pickup, a medal (code and b from the cue
+        // module, after the call's sound); a medal counts in the profile
+        S.flagCall = [list[at + 1], list[at + 4]]; S.flagCallUntil = performance.now() / 1000 + 3;
+        if (list[at + 1] === 10 && !watching && live) profileMedal(list[at + 4]);
       }
     if (sound.ctx) sound.run(list);
   }
@@ -431,6 +445,18 @@ function drawFrame(now) {
     cw.ready = true; cw.seat = slot; cw.deaths = deaths;
     yaw = heading = cw.yaw; pitch = cw.pitch;
   } else S.watchCam.ready = false;
+  // r235: the free camera: the arrows turn, the module moves the eye
+  const flying = S.fly.on && watchView && !killcam.active;
+  if (S.fly.on && !flying && !(S.watching || S.mode === "replay")) S.fly.on = false;
+  if (flying) {
+    const f = S.fly, h = f.held, has = (...c) => c.some((x) => h.has(x));
+    f.yaw = remainder(f.yaw + ((has("ArrowRight") ? 1 : 0) - (has("ArrowLeft") ? 1 : 0)) * 1.8 * elapsed, TAU);
+    f.pitch = Math.max(-1.45, Math.min(1.45, f.pitch + ((has("ArrowUp") ? 1 : 0) - (has("ArrowDown") ? 1 : 0)) * 1.2 * elapsed));
+    const held = (has("KeyW") ? 1 : 0) | (has("KeyS") ? 2 : 0) | (has("KeyA") ? 4 : 0) | (has("KeyD") ? 8 : 0)
+      | (has("KeyE", "Space") ? 16 : 0) | (has("KeyQ", "ControlLeft") ? 32 : 0) | (has("ShiftLeft", "ShiftRight") ? 64 : 0);
+    [f.x, f.y, f.z] = director.fly(held, f.yaw, f.pitch, S.paused ? 0 : elapsed, f.x, f.y, f.z);
+    yaw = heading = f.yaw; pitch = f.pitch;
+  }
   const alpha = Math.min(1, since * 30 * speed);
   const delay = Math.min(.08, since);
   smoothSnapshot(prior, wire, alpha, heading, rendered);
@@ -447,10 +473,11 @@ function drawFrame(now) {
     const shown = new DataView(rendered), o = 64 + 128 * slot;
     S.self = { predicted, shownX: shown.getFloat64(o + 48, true), shownZ: shown.getFloat64(o + 56, true), tickX: me.x, tickZ: me.z };
   } else if (watchView) prediction.ready = false;
+  if (flying) flyEye(rendered, slot);      // r235: the eye stands in a seat nobody holds (or the one watched)
   const scope = S.rightAim && cam.weapon === 4 && !watchView ? S.scopeFov : 0;
   // r232: the player's own figure wears the look they chose (not a watched seat's, nor a replay's)
   const look = watchView || S.mode === "replay" || watcherPage() ? 0 : S.look;
-  const composed = view.compose(rendered, yaw, pitch, scope, S.cameraIndex, W, H, look);
+  const composed = view.compose(rendered, yaw, pitch, scope, flying ? 5 : S.cameraIndex, W, H, look);
   if (composed.status) { statusLine.textContent = say(P.view_refused, composed.status); return; }
   const fx = fxSprites(rendered, composed.frame.eye, yaw, pitch, delay, rows) || { count: 0, alphaCount: 0 };
   hud.watchMode = killcam.active ? 3 : !live ? 2 : S.watching ? (watcherPage() ? WATCHER_HUD_MODE : 1) : 0;
@@ -487,7 +514,8 @@ function overlay(wire, live) {
   else if (chosen.kind === 1) {
     const h = S.replayScan.highlights[S.highlightPlaying];
     drawHighlightBanner(hud, S.highlightPlaying + 1, S.replayScan.highlights.length, h.label, seconds, total);
-  } else if (chosen.kind === 2) {
+  } else if (S.fly.on && (chosen.kind === 2 || chosen.kind === 3)) drawGoalText(hud, say(P.free_camera));      // r235
+  else if (chosen.kind === 2) {
     const seat = dv.getUint32(4, true), mode = dv.getUint32(52, true), bots = dv.getUint32(10224, true);
     drawReplayBanner(hud, seconds, total, chosen.a, seat, mode, bots);
   } else if (chosen.kind === 3 && !S.paused && performance.now() / 1000 < S.flagCallUntil) {
@@ -553,6 +581,9 @@ function statsPanel() {
     const p = numbers.players[seat];
     return [seat, p.kills, p.deaths, p.best_streak, p.longest_kill, p.dealt, p.accuracy(), p.favourite()];
   }));
+  // r235: after a win, the awards and the seconds to the next match (6 s after the win) under it
+  if (last && numbers.winner >= 0 && S.awardsWon)
+    drawEnd(hud, S.awardsWon, Math.max(0, Math.ceil(killcam.winUntil - 4 - t)), numbers.mode, numbers.bots, seats.length);
 }
 
 // r200: the replay's timeline under the banner (330..870 at y 94..102), with r201's marks.
@@ -625,11 +656,13 @@ booted.catch((e) => { statusLine.textContent = say(P.could_not_load) + e.message
 // r234: King of the Hill (16384, a team game), and the match's options: the score (bits from
 // 32768: 1 short, 2 long), the time limit (from 131072: 1..3 five, ten, fifteen minutes) and the
 // weapons (from 524288: 1 rockets, 2 laser, 3 sniper rifles).
+// r235: Domination (4194304, a team game, not with the flags or the hill) and the pickups (8388608).
 function modeOf(o, battle) {
   const styles = battle ? (o.styles | 0) : 1;
-  return (o.teams || o.ctf || o.hill ? 1 : 0) | (o.low ? 256 : 0) | (o.ctf ? 512 : 0)
+  return (o.teams || o.ctf || o.hill || o.dom ? 1 : 0) | (o.low ? 256 : 0) | (o.ctf ? 512 : 0)
     | (styles === 1 ? 0 : 1024) | (styles >= 2 ? (styles - 1) << 11 : 0)
-    | (o.hill && !o.ctf ? 16384 : 0) | ((o.score | 0) % 3) * 32768 | ((o.time | 0) & 3) * 131072 | ((o.weapons | 0) & 3) * 524288;
+    | (o.hill && !o.ctf ? 16384 : 0) | ((o.score | 0) % 3) * 32768 | ((o.time | 0) & 3) * 131072 | ((o.weapons | 0) & 3) * 524288
+    | (o.dom && !o.ctf && !o.hill ? 4194304 : 0) | (o.picks ? 8388608 : 0);
 }
 async function play(o) {
   await booted;
@@ -686,6 +719,8 @@ function resetMatch(cfg, kind) {
     : say(cfg.lan ? P.lan_host_label : P.browser_label, MAP_TITLES[cfg.map], cfg.skill === 1 ? say(P.easy_bots) : cfg.skill === 2 ? say(P.hard_bots) : "");
   S.events = []; S.hashes = []; S.current = S.prior = null; S.watchSeat = -1; S.seatRequest = -1; S.takePending = false;
   S.director = true; S.directorCutAt = 0; S.directorRanAt = -1; S.directorMemory = director.memory();
+  S.fly.on = false; S.fly.held.clear();      // r235
+  S.holds = null; S.holdRound = -1; S.holdTick = -1; S.awards = S.awardsWon = null;      // r235
   S.verified = null; S.verifiedChecks = 0; S.replayEnd = false; S.speedStep = 0; S.speed = 1; S.replayPaused = false; S.dryPress = 0xffffffff;
   S.highlightPlaying = -1; S.highlightNoticeUntil = -1; S.replayScan = null; S.flagCallUntil = -1; S.paused = false; S.rightAim = S.leftDown = false;
   S.travelPending = false; S.travelTo = -1; S.travelPress = 0; S.talkOpen = -1; S.talkLine = null;
@@ -1186,6 +1221,14 @@ window.addEventListener("keydown", (e) => {
     if (!S.paused) openMenu(); else menu.key(code, e.key, first);
     return;
   }
+  // r235: the free-fly watch camera: F while watching (or in a replay) takes the camera off the
+  // player; while it flies WASD move, Q E go down and up, Shift is fast, the arrows turn; F gives
+  // the camera back to the player, V to the director. The step is the Mosaic module chads-director's.
+  if ((S.watching || S.mode === "replay") && !killcam.active && !S.paused) {
+    if (code === "KeyF") { if (first) flyToggle(!S.fly.on); e.preventDefault(); return; }
+    if (S.fly.on && code === "KeyV" && first) { flyToggle(false); S.director = S.mode !== "replay"; S.directorCutAt = -100; return; }
+    if (S.fly.on && FLY_KEYS.includes(code)) { S.fly.held.add(code); e.preventDefault(); return; }
+  }
   // r229: what the key does (a replay's ← → player, Space pause, ↑ ↓ speed, R restart, H highlights,
   // , . 10 s, PgUp PgDn a minute; a match's Space, Tab, watch keys, mouse-mode keys and E) is the
   // Mosaic module chads-keys' answer (game/keys.js), the one the Windows game runs; the page
@@ -1225,9 +1268,32 @@ window.addEventListener("keydown", (e) => {
   if (vk !== undefined) control.keyEvent(vk, true);
 });
 window.addEventListener("keyup", (e) => {
+  S.fly.held.delete(e.code);      // r235
   const vk = VK[e.code];
   if (vk !== undefined && control) control.keyEvent(vk, false);
 });
+// r235: the free camera's keys, starting it and its eye
+const FLY_KEYS = ["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "Space", "ShiftLeft", "ShiftRight", "ControlLeft", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
+function flyToggle(on) {
+  const f = S.fly;
+  f.held.clear();
+  if (on && S.current) {      // it starts at the watched player's eye, looking where the camera looked
+    const w = new DataView(S.current), p = 64 + 128 * w.getUint32(4, true);
+    f.x = w.getFloat64(p + 48, true); f.y = w.getFloat64(p + 88, true) + 1.86; f.z = w.getFloat64(p + 56, true);
+    f.yaw = S.watchCam.ready ? S.watchCam.yaw : w.getFloat64(p + 64, true);
+    f.pitch = Math.max(-1.45, Math.min(1.45, S.watchCam.ready ? S.watchCam.pitch : 0));
+  }
+  f.on = on && !!S.current;
+}
+function flyEye(rendered, slot) {
+  const v = new DataView(rendered);
+  let seat = slot;
+  for (let k = 0; k < 20; ++k) if (!v.getUint32(64 + 128 * k, true)) { seat = k; break; }
+  const p = 64 + 128 * seat;
+  v.setUint32(4, seat, true);
+  v.setUint32(p, 1, true); v.setInt32(p + 4, 100, true); v.setInt32(p + 28, -1, true);
+  v.setFloat64(p + 48, S.fly.x, true); v.setFloat64(p + 88, S.fly.y - 1.86, true); v.setFloat64(p + 56, S.fly.z, true);
+}
 let timelineDrag = false, lastScrub = 0;
 function timelineAt(x) { seekTo(keys.timelineTime(x, S.replayTicks)); }   // r229: the module chads-keys' rule
 titleCanvas.addEventListener("mousedown", (e) => {
@@ -1293,6 +1359,16 @@ document.addEventListener("fullscreenchange", () => { fitCanvas(); });
 document.addEventListener("mousemove", (e) => {
   if (S.phase !== "playing" || S.paused) return;
   if (timelineDrag) { if (performance.now() - lastScrub > 120) { lastScrub = performance.now(); timelineAt(canvasPoint(e)[0]); } return; }
+  if (S.fly.on && (S.watching || S.mode === "replay")) {      // r235: the free camera looks with the mouse
+    const s = S.settings, k = 0.0025;
+    if (S.locked || S.leftDown || S.rightAim) {
+      const dx = S.locked ? e.movementX : e.clientX - S.lastX, dy = S.locked ? e.movementY : e.clientY - S.lastY;
+      S.fly.yaw = remainder(S.fly.yaw + dx * k * s.mouse_x / 100 * (s.invert_x ? -1 : 1), TAU);
+      S.fly.pitch = Math.max(-1.45, Math.min(1.45, S.fly.pitch - dy * k * s.mouse_y / 100 * (s.invert_y ? -1 : 1)));
+    }
+    S.lastX = e.clientX; S.lastY = e.clientY;
+    return;
+  }
   if (S.watching || S.mode === "replay") return;
   const s = S.settings;
   const scoped = S.rightAim && control.weapon === 4;

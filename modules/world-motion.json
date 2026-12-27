@@ -8,9 +8,9 @@
  "functions": 125,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "156f44aa091bfa97558663597dd536eb2c0a26af0aa9e047cc2add3149213830",
- "js_bytes": 104044,
+ "js_sha256": "180e2f42c682cf0c44c5d2d52e14ca9597e1d2dbb55c6e5b131af1f458cf590b",
+ "js_bytes": 104104,
  "name": "world-motion",
- "wasm_sha256": "156f44aa091bfa97558663597dd536eb2c0a26af0aa9e047cc2add3149213830",
- "hlir_sha256": "8068cada842dd03f6a1b98293ca2a7ba3421f224774a124039c86fee65951fd2"
+ "wasm_sha256": "180e2f42c682cf0c44c5d2d52e14ca9597e1d2dbb55c6e5b131af1f458cf590b",
+ "hlir_sha256": "666a7f11b39e5f16140f80adbd75cb609b74392f2eb0c05d9cc6f42267cc6b2b"
 }

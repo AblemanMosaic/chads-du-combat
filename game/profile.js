@@ -35,6 +35,16 @@ export function addMatch(words, m) {
 }
 // {open (how many looks), mask, level, next (the first look still locked; 15: none)}
 export function earned(words) { const [open, mask, level, next] = ask(2, words); return { open, mask, level, next }; }
+// r235: one more of a medal (0 double kill, 1 triple, 2 multi, 3 killing spree, 4 rampage, 5 hill
+// defended, 6 flag saver), saved at once
+export const withMedal = (words, medal) => ask(5, words, [medal]);
+export function addMedal(medal) { try { save(withMedal(load(), medal)); } catch { /* a failed save never disturbs a match */ } }
+// The medals in a profile's words 20..23 (two counts to a word, 32 bits each)
+export function medals(words) {
+  const out = [];
+  for (let k = 0; k < 7; ++k) { const w = BigInt(words[20 + (k >> 1)] || 0); out.push(Number((w >> BigInt(32 * (k & 1))) & 0xffffffffn)); }
+  return out;
+}
 // way: 1 the next open look, 2 the one before.
 export const changeLook = (words, way) => ask(3, words, [way]);
 // The profile as named numbers, for a screen.

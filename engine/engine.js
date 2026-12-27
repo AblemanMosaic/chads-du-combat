@@ -170,14 +170,17 @@ export class MatchEngine {
   _rules() {
     if (!this.cfg || !(this.cfg.mode >>> 8)) { this.rules = null; return; }
     const r = this.match.runLength(this._put(one(84)));
-    if (r.halt || r.length !== 88) throw new Error("match options not read");
+    // r235: 61 words: then Domination's point C and the five pickups (5 words each, as a flag's)
+    // and the twenty seats' power words
+    if (r.halt || r.length !== 488) throw new Error("match options not read");
     const out = this.match.outputView(r.length), v = new DataView(out.buffer, out.byteOffset, out.length);
     const rules = [Number(v.getBigUint64(0, true))];
-    for (let flag = 0; flag < 2; ++flag) {
+    for (let flag = 0; flag < 8; ++flag) {
       const at = 8 + 40 * flag;
       rules.push(Number(v.getBigUint64(at, true)), Number(v.getBigUint64(at + 8, true)),
                  v.getFloat64(at + 16, true), v.getFloat64(at + 24, true), v.getFloat64(at + 32, true));
     }
+    for (let seat = 0; seat < 20; ++seat) rules.push(Number(v.getBigUint64(328 + 8 * seat, true)));
     this.rules = rules;
   }
   _reads(out, at) {

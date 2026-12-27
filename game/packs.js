@@ -12,6 +12,7 @@ export const VISUAL_NAMES = [
   "world-highrise", "world-keeps", "world-crucible",
   "flag-red", "flag-blue",          // r232: capture the flag
   "hill-open", "hill-red", "hill-blue", "hill-both", "hill-next",   // r234: King of the Hill
+  "pickup-health", "pickup-double", "pickup-speed", "pickup-armour",   // r235: pickups
 ];
 export const CAST_POSES = 19;
 export const COSTUMES = 17;

@@ -28,10 +28,14 @@ export const hostFlags = (choice) => choice !== 1 && choice !== 2;
 // r234: 6 King of the Hill and 7 it in low gravity; above the mode (word / 8) the match's
 // options: score (0 standard, 1 short, 2 long) + 3 * time (0 none, 1..3 five, ten, fifteen
 // minutes) + 12 * weapons (0 all, 1 rockets, 2 laser, 3 sniper rifles).
+// r235: + 48 * pickups (0 on, 1 off) in the options, and Domination as mode 8 (9 in low gravity),
+// written from 768 up: 768 + (mode - 8) + 8 * options.
 export function modeRules(word, flags, teamsMap = false) {
-  const mode = word % 8, o = Math.floor(word / 8) % 48, kind = mode >= 6 ? 3 : mode % 3;
-  return { teams: teamsMap || kind !== 0, ctf: kind === 2 && flags, hill: kind === 3, low: mode >= 6 ? mode === 7 : mode >= 3,
-           score: o % 3, time: Math.floor(o / 3) % 4, weapons: Math.floor(o / 12) };
+  const mode = word % 8 + 8 * Math.floor(word / 768), o = Math.floor(word / 8) % 96;
+  const kind = mode >= 8 ? 4 : mode >= 6 ? 3 : mode % 3;
+  return { teams: teamsMap || kind !== 0, ctf: kind === 2 && flags, hill: kind === 3, dom: kind === 4,
+           low: mode >= 8 ? mode === 9 : mode >= 6 ? mode === 7 : mode >= 3,
+           score: o % 3, time: Math.floor(o / 3) % 4, weapons: Math.floor(o / 12) % 4, picks: o < 48 };
 }
 const HEADING = font(92, 700), SUBHEADING = font(34, 700), UI = font(24, 600), TAG = font(16, 600);
 
@@ -141,7 +145,7 @@ export function profileLines(words) {
   const lines = [say(P.profile_level, e.level, v.matches, v.wins),
                  say(P.profile_kills, v.kills, v.deaths, v.shots > 0 ? Math.floor(v.hits * 100 / v.shots) : 0),
                  say(P.profile_best, v.streak, Math.floor(v.longestCm / 100), v.captures),
-                 say(P.profile_looks, e.open, profile.LOOKS)];
+                 say(P.profile_looks, e.open, profile.LOOKS, profile.medals(words).reduce((a, b) => a + b, 0))];   // r235: and the medals won
   if (!v.history.length) lines.push(say(P.profile_no_matches));
   for (const h of v.history.slice(0, 2)) lines.push(matchLine(h));
   return lines;

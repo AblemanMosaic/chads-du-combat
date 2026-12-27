@@ -36,3 +36,37 @@ export function pick(wire, mem, watched, eligible, since, dt) {
   if (cut) ++directorStats.cuts;
   return { seat: seat < 20 ? seat : watched, cut };
 }
+
+// r235: the match's holds and awards (the module's command 3), once a snapshot: the memory is
+// { holds: Float64Array(20), valid }; returns the nine award numbers (seats 99: none).
+export const holdMemory = () => ({ holds: new Float64Array(20), valid: false });
+export function awards(wire, mem, dt) {
+  const v = rules.data, b = rules.bytes;
+  b.fill(0, 0, WIRE_AT);
+  v.setBigUint64(0, 3n, true);
+  v.setFloat64(32, dt, true);
+  v.setBigUint64(40, mem.valid ? 1n : 0n, true);
+  b.set(new Uint8Array(wire, 0, WIRE), WIRE_AT);
+  for (let k = 0; k < 20; ++k) v.setFloat64(MEMORY_AT + 8 * k, mem.holds[k], true);
+  for (let k = 20 * 8; k < MEMORY; ++k) b[MEMORY_AT + k] = 0;
+  const r = rules.runLength(INPUT);
+  if (r.halt || r.length !== 240) return null;
+  const o = new DataView(rules.bytes.buffer, rules.outputBase);
+  for (let k = 0; k < 20; ++k) mem.holds[k] = o.getFloat64(80 + 8 * k, true);
+  mem.valid = true;
+  return Array.from({ length: 9 }, (_, i) => Number(o.getBigUint64(8 * i, true)));
+}
+// r235: the free-fly watch camera's step (the module's command 2): keys held (1 forward, 2 back,
+// 4 left, 8 right, 16 up, 32 down, 64 fast), the view's yaw and pitch, seconds since the last
+// step and the eye; returns the eye afterwards [x, y, z], or the eye as it was when refused.
+export function fly(keys, yaw, pitch, dt, x, y, z) {
+  const v = rules.data;
+  rules.bytes.fill(0, 0, INPUT);
+  v.setBigUint64(0, 2n, true);
+  v.setBigUint64(8, BigInt(keys >>> 0), true);
+  [yaw, pitch, dt, x, y, z].forEach((n, i) => v.setFloat64(16 + 8 * i, n, true));
+  const r = rules.runLength(INPUT);
+  if (r.halt || r.length !== OUTPUT) return [x, y, z];
+  const o = new DataView(rules.bytes.buffer, rules.outputBase);
+  return [o.getFloat64(0, true), o.getFloat64(8, true), o.getFloat64(16, true)];
+}

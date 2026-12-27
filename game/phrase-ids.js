@@ -161,4 +161,5 @@ export const P = {
   mode_king_of_the_hill: 158,
   auto_camera: 159,
   v_for_auto_camera: 160,
+  free_camera: 161,
 };
