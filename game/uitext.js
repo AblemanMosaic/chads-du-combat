@@ -72,7 +72,7 @@ export const escHeading = (page) => run(3, page, 0, [], []);
 export function titleRow(kind, row, state) {
   const v = rowValues(state.settings, state.settings.camera, state.settings.scope_fov, state.editRow, state.cursor);
   v[16] = state.count; v[17] = state.battleMap; v[18] = state.mode ?? (state.teams ? 1 : 0); v[19] = state.bots; v[20] = state.skill;
-  v[21] = state.watch ? 1 : 0; v[22] = state.hostMap; v[23] = state.enemies ? 1 : 0;
+  v[21] = (state.watch ? 1 : 0) + 2 * (state.styles | 0); v[22] = state.hostMap; v[23] = state.enemies ? 1 : 0;
   return run(4, kind, row, v, [kind === 3 ? state.label : state.digits]);
 }
 export const titlePart = (kind, part, replays = 0) => run(5, kind, part, [replays], []);

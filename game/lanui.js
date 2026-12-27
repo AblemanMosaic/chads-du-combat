@@ -85,27 +85,31 @@ export class LanScreens {
       el("div", { class: "label" }, say(P.your_answer_send_it_back)),
       el("div", { class: "pair" }, answer, this.linkButton(answer, answerLink, say(P.copy_link))));
     const connect = el("button", { class: "primary", type: "button" }, say(P.connect));
+    // r233: Watch: a Windows host's address, as a watcher (its bridge's /watch: no seat).
+    const watch = el("button", { class: "plain", type: "button", id: "joinWatch" }, say(P.watch_button));
     const back = el("button", { class: "plain", type: "button" }, say(P.back));
     let busy = false;
-    connect.addEventListener("click", async () => {
+    const start = async (watching) => {
       if (busy) return;
-      busy = true; connect.disabled = true; code.readOnly = true;
+      busy = true; connect.disabled = watch.disabled = true; code.readOnly = true;
       hint.textContent = code.value.trim() ? (/^(wss?:|[\d\[]|localhost)/i.test(code.value.trim()) ? say(P.connecting) : say(P.making_your_answer_code)) : say(P.looking_for_a_host_in);
       try {
-        const reply = await actions.connect(code.value.trim(), (status) => { hint.textContent = status; });
+        const reply = await actions.connect(code.value.trim(), (status) => { hint.textContent = status; }, watching);
         if (reply) { answer.value = reply; answerRow.hidden = false; hint.textContent = say(P.send_your_answer_back_to); answer.focus(); answer.select(); }
       } catch (e) {
-        hint.textContent = String(e && e.message || e); busy = false; connect.disabled = false; code.readOnly = false;
+        hint.textContent = String(e && e.message || e); busy = false; connect.disabled = watch.disabled = false; code.readOnly = false;
       }
-    });
+    };
+    connect.addEventListener("click", () => start(false));
+    watch.addEventListener("click", () => start(true));
     back.addEventListener("click", () => { actions.cancel(); this.close(); });
     this.panel.replaceChildren(
       el("h2", { id: "lanHeading" }, say(P.join_game)),
       el("div", { class: "label" }, say(P.host_s_invite_link_or)),
       code,
-      el("div", { class: "buttons" }, connect, back),
+      el("div", { class: "buttons" }, connect, watch, back),
       answerRow, hint,
-      el("p", { class: "keys" }, say(P.enter_connects_esc_returns)));
+      el("p", { class: "keys" }, say(P.enter_connects_watch_esc)));
     code.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); connect.click(); } });
     this.panel.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); back.click(); } });
     this.status = (text) => { hint.textContent = text; };

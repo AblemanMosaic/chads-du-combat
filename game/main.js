@@ -18,7 +18,7 @@ import { saveReplay, listReplays, loadReplay, pruneReplays } from "./replays.js"
 import { controlBytes } from "../engine/engine.js";
 import { worldRecords, hudMap, wireSnapshot, MAP_KEYS, MAP_TITLES, WIRE_BYTES, PLAYERS } from "../engine/world.js";
 import { ReplayScan, snapOf, lround } from "./stats.js";
-import { drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner, drawNoHighlights, drawPanel, drawTimeline, seatName } from "./words.js";
+import { drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner, drawNoHighlights, drawFlagCall, drawPanel, drawTimeline, seatName } from "./words.js";
 import { KillCam, statsRows } from "./killcam.js";
 import * as keys from "./keys.js";
 import { MatchMenu, NOTICE } from "./menu.js";
@@ -30,7 +30,7 @@ import * as video from "./settings.js";
 import * as contacts from "./contacts.js";
 import { say, P, contactWords, uiStats } from "./uitext.js";
 import { Music } from "./music.js";
-import { Invite, Joiner, WindowsLink, windowsAddress, forwardAnswer, codeFromText, testConnection, connectionText, Watchers, isWatchLink } from "./lan.js";
+import { Invite, Joiner, WindowsLink, windowsAddress, windowsWatchAddress, forwardAnswer, codeFromText, testConnection, connectionText, Watchers, isWatchLink } from "./lan.js";
 import { LanScreens } from "./lanui.js";
 import { canonical, delta, undelta, frame as wireFrame, frames as wireFrames, snapshotOf, controlPacket, pack,
          FRAME_SNAPSHOT, FRAME_NOTICE, MAX_MESSAGE } from "../engine/wire.js";
@@ -52,7 +52,7 @@ const S = {
   travelPending: false, travelTo: -1, travelPress: 0,
   talkNear: -1, talkOpen: -1, talkLine: null,
   events: [], tick: 0, hash: "", stream: "", hashes: [], speedStep: 0, speed: 1, replayPaused: false, replayEnd: false,
-  highlightPlaying: -1, highlightNoticeUntil: -1, replayScan: null,
+  highlightPlaying: -1, highlightNoticeUntil: -1, replayScan: null, flagCall: [0, 0], flagCallUntil: -1,
   frameMs: [], tickMs: [], composeMs: [], lastFrame: 0, lastDrawn: 0, fps: 0, fpsFrames: 0, fpsStarted: 0,
   dryPress: 0xffffffff, label: "", tilesInfo: {}, metrics: { frames: 0 }, verified: null,
   settings: video.load(),
@@ -285,11 +285,18 @@ function onSnapshot(m) {
   const slot = watching ? S.watchSeat : own;
   setSlot(wire, slot);
   if (S.prior) setSlot(S.prior, slot);
-  // Sound: everything new the listener can hear, from the watched player's head.
-  if (sound.ctx && !m.seeked && !m.started) {
+  // Sound: everything new the listener can hear, from the watched player's head.  r233: the
+  // cue module runs with the sound off too, for its flag calls (kinds 9..12, the band byte the
+  // flag's team), which the HUD announces for three seconds.
+  if (sound.cues && !m.seeked && !m.started) {
     const p = 64 + 128 * slot;
     const ear = [w.getFloat64(p + 48, true), w.getFloat64(p + 88, true) + 1.86, w.getFloat64(p + 56, true)];
-    sound.run(sound.cues.observe(wire, ear));
+    const list = sound.cues.observe(wire, ear);
+    for (let at = 0; at + 8 <= list.length; at += 8)
+      if (list[at] === 1 && list[at + 1] >= 9 && list[at + 1] <= 12) {
+        S.flagCall = [list[at + 1] - 9, list[at + 4]]; S.flagCallUntil = performance.now() / 1000 + 3;
+      }
+    if (sound.ctx) sound.run(list);
   }
   if (m.started) { S.watchCam.ready = false; S.metrics.setupMs = Math.round(m.setupMs); }
   if (m.seeked) { S.replayEnd = false; S.metrics.lastSeekMs = Math.round(m.seekMs); statusLine.textContent = S.helpText; }
@@ -467,12 +474,14 @@ function overlay(wire, live) {
   } else if (chosen.kind === 2) {
     const seat = dv.getUint32(4, true), mode = dv.getUint32(52, true), bots = dv.getUint32(10224, true);
     drawReplayBanner(hud, seconds, total, chosen.a, seat, mode, bots);
+  } else if (chosen.kind === 3 && !S.paused && performance.now() / 1000 < S.flagCallUntil) {
+    drawFlagCall(hud, S.flagCall[0], S.flagCall[1]);     // r233: in the watching banner's place for three seconds
   } else if (chosen.kind === 3) {
     const seat = dv.getUint32(4, true), mode = dv.getUint32(52, true);
     // r232: the module's watching banner names a bot; a watch link's page may follow a person.
     if (watcherPage()) drawGoalText(hud, say(P.banner_watching) + seatName(seat, mode, dv.getUint32(10224, true)));
     else drawWatchingBanner(hud, seat, mode, chosen.a === 1);
-  }
+  } else if (!S.paused && performance.now() / 1000 < S.flagCallUntil) drawFlagCall(hud, S.flagCall[0], S.flagCall[1]);
   // Talk: E beside a contact (the Market Annex's or Town's people).
   const map = dv.getUint32(0, true), slot = dv.getUint32(4, true);
   const self = player(wire, slot < 4 ? slot : 0);
@@ -591,9 +600,13 @@ const booted = boot();
 booted.catch((e) => { statusLine.textContent = say(P.could_not_load) + e.message; console.error(e); });
 
 // r232: the match's mode word: teams (1), and above the low byte low gravity (256), capture the
-// flag (512, a team game), and in a Bot Battle the bots' personalities (1024).
+// flag (512, a team game), and in a Bot Battle the bots' personalities (1024).  r233: the host
+// picks them (o.styles): 0 mixed (1024 alone), 1 plain (no 1024), 2..5 every bot aggressive,
+// careful, a hunter or a flyer (1024 and the personality in the three bits from 2048).
 function modeOf(o, battle) {
-  return (o.teams || o.ctf ? 1 : 0) | (o.low ? 256 : 0) | (o.ctf ? 512 : 0) | (battle ? 1024 : 0);
+  const styles = battle ? (o.styles | 0) : 1;
+  return (o.teams || o.ctf ? 1 : 0) | (o.low ? 256 : 0) | (o.ctf ? 512 : 0)
+    | (styles === 1 ? 0 : 1024) | (styles >= 2 ? (styles - 1) << 11 : 0);
 }
 async function play(o) {
   await booted;
@@ -650,7 +663,7 @@ function resetMatch(cfg, kind) {
     : say(cfg.lan ? P.lan_host_label : P.browser_label, MAP_TITLES[cfg.map], cfg.skill === 1 ? say(P.easy_bots) : cfg.skill === 2 ? say(P.hard_bots) : "");
   S.events = []; S.hashes = []; S.current = S.prior = null; S.watchSeat = -1; S.seatRequest = -1; S.takePending = false;
   S.verified = null; S.verifiedChecks = 0; S.replayEnd = false; S.speedStep = 0; S.speed = 1; S.replayPaused = false; S.dryPress = 0xffffffff;
-  S.highlightPlaying = -1; S.highlightNoticeUntil = -1; S.replayScan = null; S.paused = false; S.rightAim = S.leftDown = false;
+  S.highlightPlaying = -1; S.highlightNoticeUntil = -1; S.replayScan = null; S.flagCallUntil = -1; S.paused = false; S.rightAim = S.leftDown = false;
   S.travelPending = false; S.travelTo = -1; S.travelPress = 0; S.talkOpen = -1; S.talkLine = null;
   scan = new ReplayScan(); killcam = new KillCam(); S.killcam = killcam; prediction.reset();
   S.settings = video.load(); applySettings("all");      // a game starts from the saved settings
@@ -909,14 +922,18 @@ let joiner = null;
 function openJoin(prefill = "") {
   if (lanScreens.open) return;
   lanScreens.join({
-    connect: async (code, status) => {
+    connect: async (code, status, watching = false) => {
       await booted;
+      const plain = windowsAddress(code);
+      // r233: Watch is for a Windows host's address (its bridge's /watch); a browser host is
+      // watched through the watch link it sends, which Connect opens.
+      if (watching && !plain && !isWatchLink(code)) throw new Error(say(P.watch_needs_windows_address));
       if (joiner) joiner.cancel();
-      const windows = windowsAddress(code);
+      const windows = plain && watching ? windowsWatchAddress(plain) : plain;
       if (windows) {                    // a Windows host through its r207 bridge
         const link = new WindowsLink(windows);
         joiner = { link, cancel: () => link.end() };
-        clientAttach(link, status);
+        clientAttach(link, status, watching);
         link.onclose = () => clientLost(S.pendingClient || S.client || { ended: true },
           link.failed && !link.received ? say(P.no_windows_host_answered_at, windows) : say(P.the_connection_to_the_host));
         status(say(P.connecting_to_the_windows_host, windows));

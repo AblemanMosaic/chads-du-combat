@@ -4,13 +4,13 @@
  "outputBase": 10272,
  "arenaBase": 10784,
  "fuel": "400000",
- "memoryBytes": 11960,
- "functions": 16,
+ "memoryBytes": 12048,
+ "functions": 17,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "a75e9f409312cccd9e8aaf52fd2bc17119172497e89fb0873544044f513b5efb",
- "js_bytes": 10223,
+ "js_sha256": "0369fc528170de9c9b38e00ca78354da14ed59529f082d8575e0d88833b57519",
+ "js_bytes": 11409,
  "name": "chads-sound-cues",
- "wasm_sha256": "a75e9f409312cccd9e8aaf52fd2bc17119172497e89fb0873544044f513b5efb",
- "hlir_sha256": "6aaa0fcfe19f887293472ad4802936122dc69681c0a0e8ea96ebeee3717a2c42"
+ "wasm_sha256": "0369fc528170de9c9b38e00ca78354da14ed59529f082d8575e0d88833b57519",
+ "hlir_sha256": "27e72c6ee0a1b8a29f6f5075bb802cea9a8cd4cf10498d933c6cb8d8fbd23352"
 }

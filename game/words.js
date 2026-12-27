@@ -102,6 +102,8 @@ export const drawHighlightBanner = (hud, number, count, label, seconds, total) =
 export const drawReplayBanner = (hud, seconds, total, state, seat, mode, bots) => goal(hud, 2, state, 0, seconds, total, seat, mode, bots);
 export const drawWatchingBanner = (hud, seat, mode, taking) => goal(hud, 3, taking ? 1 : 0, 0, 0, 0, seat, mode, 0);
 export const drawNoHighlights = (hud) => goal(hud, 4, 0, 0, 0, 0, 0, 0, 0);
+// r233: a flag call of capture the flag: call 0 taken, 1 dropped, 2 returned, 3 captured; team 0 red, 1 blue.
+export const drawFlagCall = (hud, call, team) => goal(hud, 5, call, team, 0, 0, 0, 0, 0);
 // The goal banner with a line made elsewhere (the kill cam's, kept from when its kill was seen).
 // No words: nothing drawn. The module's text room is 512 bytes: a longer line (the game makes
 // none) is drawn here as it always was.

@@ -233,6 +233,14 @@ export function windowsAddress(text) {    // "192.168.1.5", "192.168.1.5:55006",
   if (port < 1 || port > 65535) return null;
   return `ws://${m[1]}:${port}`;
 }
+// r233: the same address, to watch: the bridge's /watch path (a watcher takes no seat).
+export function windowsWatchAddress(url) {
+  try {
+    const u = new URL(url);
+    if (u.pathname === "/" || u.pathname === "") u.pathname = "/watch";
+    return u.href;
+  } catch { return null; }
+}
 export class WindowsLink extends Link {
   constructor(url) {
     super("windows");

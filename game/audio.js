@@ -14,6 +14,7 @@ import { MosaicInstance, Words, loadModule } from "../engine/mosaic.js";
 import { WIRE_BYTES } from "../engine/world.js";
 
 const RATE = 22050, DRY = 8, VARIANTS = 4, BANDS = 6;
+const FLAG_CAPTURED = 12;   // r233: kinds 9..12 are capture the flag's calls (band byte: the flag's team)
 const shipped = await loadModule("chads-synth");
 const synth = new MosaicInstance(shipped.module, shipped.meta);
 export const synthStats = { waves: 0, refused: 0, fuel: 0 };
@@ -69,7 +70,7 @@ export class Sound {
     for (let at = 0; at + 8 <= list.length; at += 8) {
       if (list[at] !== 1) continue;
       const kind = list[at + 1], exploding = list[at + 2], variant = list[at + 3], band = list[at + 4];
-      if (kind > DRY || exploding > 1 || variant >= VARIANTS || band >= BANDS) continue;
+      if (kind > FLAG_CAPTURED || exploding > 1 || variant >= VARIANTS || band >= BANDS) continue;
       const key = ((kind * 2 + exploding) * VARIANTS + variant) * BANDS + band;
       let wave = this.cache.get(key);
       if (!wave) { wave = heard(kind, !!exploding, variant, band, .80 * this.volume); this.cache.set(key, wave); }

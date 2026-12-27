@@ -162,6 +162,8 @@ export class Title {
     this.hostMap = 0; this.hostEnemies = true;
     // r232: battleMode is the mode of both Bot Battle and Multiplayer (see modeRules above).
     this.battleMapIndex = 0; this.battleBotsIndex = 4; this.battleSkillIndex = 1; this.battleMode = 0; this.battleWatch = false;
+    // r233: the bots' personalities: 0 mixed, 1 plain, 2 aggressive, 3 careful, 4 hunters, 5 flyers
+    this.battleStyles = 0;
     this.replays = []; this.after = []; this.testing = false;
     this.profile = null; this.profileLines = []; this.lookPlace = 0; this.looksOpen = 0;
   }
@@ -173,7 +175,7 @@ export class Title {
   get notice() { return this.noticeCode === 255 ? this.noticeText : null; }
   battleCode() {
     return { map: BATTLE_MAPS[this.battleMapIndex], ...modeRules(this.battleMode, battleFlags(this.battleMapIndex)), watch: this.battleWatch,
-             skill: BATTLE_SKILL_CODES[this.battleSkillIndex], bots: BATTLE_BOT_COUNTS[this.battleBotsIndex] };
+             skill: BATTLE_SKILL_CODES[this.battleSkillIndex], bots: BATTLE_BOT_COUNTS[this.battleBotsIndex], styles: this.battleStyles };
   }
   // One run of the module: op 1 a key, 2 the left button down, 3 the right button up, 4 draw, 5 draw the notice.
   run(op, key = 0, again = 0, ch = 0, x = 0, y = 0) {
@@ -183,7 +185,7 @@ export class Title {
     word(11, s.camera + 1); word(12, s.scope_fov); word(13, s.scope_sensitivity); word(14, s.master_volume); word(15, s.music_volume); word(16, s.effects_volume);
     word(17, this.editSensitivity + 1); word(18, Math.floor(performance.now() / 500) % 2 === 1 ? 1 : 0);
     word(20, this.battleMapIndex); word(21, this.battleMode); word(22, BATTLE_BOT_COUNTS[this.battleBotsIndex]); word(23, this.battleSkillIndex);
-    word(24, this.battleWatch ? 1 : 0); word(25, this.hostMap); word(26, this.hostEnemies ? 1 : 0);
+    word(24, (this.battleWatch ? 1 : 0) + 2 * this.battleStyles); word(25, this.hostMap); word(26, this.hostEnemies ? 1 : 0);
     word(27, this.editDigits.length);
     for (let k = 0; k < this.editDigits.length; ++k) body.bytes[240 + k] = this.editDigits.charCodeAt(k);
     if (this.noticeCode === 255) { const t = cut(this.noticeText, NOTE_ROOM); word(28, t.length); body.bytes.set(t, NOTE_AT); }
@@ -191,7 +193,7 @@ export class Title {
     m(0, op); m(1, key); m(2, again ? 1 : 0); m(3, ch); m(4, this.kind); m(5, this.selected); m(6, this.noticeCode); m(7, this.replays.length);
     d.setFloat64(MENU + 64, x, true); d.setFloat64(MENU + 72, y, true);
     m(10, this.hostMap); m(11, this.hostEnemies ? 1 : 0); m(12, this.battleMapIndex); m(13, this.battleBotsIndex); m(14, this.battleSkillIndex);
-    m(15, this.battleMode); m(16, this.battleWatch ? 1 : 0); m(17, this.hooks.testConnection && !this.testing ? 1 : 0); m(18, this.loading ? 1 : 0);
+    m(15, this.battleMode); m(16, (this.battleWatch ? 1 : 0) + 2 * this.battleStyles); m(17, this.hooks.testConnection && !this.testing ? 1 : 0); m(18, this.loading ? 1 : 0);
     if (this.kind === PROFILE) {
       this.profileLines.slice(0, PROFILE_LINES).forEach((text, k) => { const t = cut(text, LINE_ROOM); m(20 + k, t.length); body.bytes.set(t, LABELS + LINE_ROOM * k); });
       m(26, this.lookPlace); m(27, this.looksOpen);
@@ -208,7 +210,7 @@ export class Title {
     for (let k = 0; k < out(4); ++k) digits += String.fromCharCode(out(5 + k));
     this.editDigits = digits;
     this.hostMap = out(20); this.hostEnemies = out(21) === 1; this.battleMapIndex = out(22); this.battleBotsIndex = out(23); this.battleSkillIndex = out(24);
-    this.battleMode = out(25); this.battleWatch = out(26) === 1;
+    this.battleMode = out(25); this.battleWatch = (out(26) & 1) === 1; this.battleStyles = out(26) >> 1;
     const taken = out(27) === 1, after = this.after;
     this.after = [];
     for (const [what, value] of after) this.carry(what, value);

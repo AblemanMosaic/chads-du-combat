@@ -155,4 +155,7 @@ export const P = {
   info_watching: 152,
   joined_to_watch: 153,
   banner_watching: 154,
+  watch_button: 155,
+  watch_needs_windows_address: 156,
+  enter_connects_watch_esc: 157,
 };
