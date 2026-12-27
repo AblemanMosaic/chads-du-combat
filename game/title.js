@@ -25,9 +25,13 @@ export const BATTLE_SKILL_CODES = [1, 0, 2];
 // choice 3, the depot in red and blue teams, where Free for all plays as Red vs Blue.
 export const battleFlags = (mapIndex) => mapIndex === 0 || mapIndex >= 5;
 export const hostFlags = (choice) => choice !== 1 && choice !== 2;
-export function modeRules(mode, flags, teamsMap = false) {
-  const kind = mode % 3;
-  return { teams: teamsMap || kind !== 0, ctf: kind === 2 && flags, low: mode >= 3 };
+// r234: 6 King of the Hill and 7 it in low gravity; above the mode (word / 8) the match's
+// options: score (0 standard, 1 short, 2 long) + 3 * time (0 none, 1..3 five, ten, fifteen
+// minutes) + 12 * weapons (0 all, 1 rockets, 2 laser, 3 sniper rifles).
+export function modeRules(word, flags, teamsMap = false) {
+  const mode = word % 8, o = Math.floor(word / 8) % 48, kind = mode >= 6 ? 3 : mode % 3;
+  return { teams: teamsMap || kind !== 0, ctf: kind === 2 && flags, hill: kind === 3, low: mode >= 6 ? mode === 7 : mode >= 3,
+           score: o % 3, time: Math.floor(o / 3) % 4, weapons: Math.floor(o / 12) };
 }
 const HEADING = font(92, 700), SUBHEADING = font(34, 700), UI = font(24, 600), TAG = font(16, 600);
 
@@ -127,8 +131,8 @@ export const titleStats = { runs: 0, refused: 0 };
 // sealed module's; the words are the page's phrases). A map's name is the one a replay's label has.
 const mapName = (map) => replayWords(0, 1, 0, 0, 0, Number.isInteger(map) && map >= 0 && map < 10 ? map : 10, 0).split("  \u00b7  ")[2];
 function matchLine(h) {
-  const kind = h.rules & 3;
-  const mode = say(kind === 2 ? P.mode_capture_the_flag : kind === 1 ? P.mode_red_vs_blue : P.mode_free_for_all) + (h.rules & 4 ? say(P.mode_low_gravity) : "");
+  const kind = h.rules & 3;   // r234: 3 King of the Hill
+  const mode = say(kind === 3 ? P.mode_king_of_the_hill : kind === 2 ? P.mode_capture_the_flag : kind === 1 ? P.mode_red_vs_blue : P.mode_free_for_all) + (h.rules & 4 ? say(P.mode_low_gravity) : "");
   return say(P.profile_match, say(h.ended === 1 ? P.profile_won : h.ended === 2 ? P.profile_left : P.profile_lost), mapName(h.map), mode)
     + say(P.profile_score, h.kills, h.deaths);
 }

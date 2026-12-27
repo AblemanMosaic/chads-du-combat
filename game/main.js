@@ -21,6 +21,7 @@ import { ReplayScan, snapOf, lround } from "./stats.js";
 import { drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner, drawNoHighlights, drawFlagCall, drawPanel, drawTimeline, seatName } from "./words.js";
 import { KillCam, statsRows } from "./killcam.js";
 import * as keys from "./keys.js";
+import * as director from "./director.js";   // r234: the watch camera's director
 import { MatchMenu, NOTICE } from "./menu.js";
 import { Prediction } from "./motion.js";
 import { Progress } from "./progress.js";
@@ -46,6 +47,8 @@ const S = {
   phase: "title", mode: "battle", cfg: null, map: -1, replayId: null, replayTicks: 0,
   prior: null, current: null, changedAt: 0, hasPrior: false,
   watchSeat: -1, watchStep: 0, takePending: false, seatRequest: -1, seatRequestAt: 0, ownSlot: 0,
+  // r234: the director has the watch camera (← → hand it to the player, V back), when it last cut and ran, its memory
+  director: true, directorCutAt: 0, directorRanAt: -1, directorMemory: null,
   watchCam: { ready: false, seat: -1, deaths: -1, yaw: 0, pitch: 0 },
   mouseMode: 0, locked: false, rightAim: false, leftDown: false, dragDistance: 0, firePending: false,
   paused: false, cameraIndex: 3, scopeFov: 24,
@@ -280,6 +283,18 @@ function onSnapshot(m) {
       else worker.postMessage({ type: "input", request: S.seatRequest });
     }
     S.takePending = false;
+    // r234: outside a replay the director picks whom the camera follows (the Mosaic module
+    // chads-director, the one the Windows game runs), among the seats a step could reach: a
+    // watcher's every player, a Bot Battle's bots.
+    if (S.director && live && S.seatRequest < 0) {
+      let present = 0;
+      for (let seat = 0; seat < PLAYERS; ++seat) if (w.getUint32(64 + 128 * seat, true)) present |= 1 << seat;
+      const t = now / 1000, dt = S.directorRanAt < 0 ? 0 : t - S.directorRanAt;
+      S.directorRanAt = t;
+      if (!S.directorMemory) S.directorMemory = director.memory();
+      const d = director.pick(wire, S.directorMemory, S.watchSeat, watcher ? present : present & m.bots, t - S.directorCutAt, dt);
+      if (d.cut && d.seat !== S.watchSeat) { S.watchSeat = d.seat; S.directorCutAt = t; }
+    }
   } else S.watchSeat = -1;
   if (S.seatRequest >= 0 && now - S.seatRequestAt > 4000) S.seatRequest = -1;
   const slot = watching ? S.watchSeat : own;
@@ -292,9 +307,10 @@ function onSnapshot(m) {
     const p = 64 + 128 * slot;
     const ear = [w.getFloat64(p + 48, true), w.getFloat64(p + 88, true) + 1.86, w.getFloat64(p + 56, true)];
     const list = sound.cues.observe(wire, ear);
+    const hill = (w.getUint32(10228, true) & 64) ? 4 : 0;   // r234: King of the Hill's calls are 4 and 6
     for (let at = 0; at + 8 <= list.length; at += 8)
       if (list[at] === 1 && list[at + 1] >= 9 && list[at + 1] <= 12) {
-        S.flagCall = [list[at + 1] - 9, list[at + 4]]; S.flagCallUntil = performance.now() / 1000 + 3;
+        S.flagCall = [list[at + 1] - 9 + hill, list[at + 4]]; S.flagCallUntil = performance.now() / 1000 + 3;
       }
     if (sound.ctx) sound.run(list);
   }
@@ -479,8 +495,11 @@ function overlay(wire, live) {
   } else if (chosen.kind === 3) {
     const seat = dv.getUint32(4, true), mode = dv.getUint32(52, true);
     // r232: the module's watching banner names a bot; a watch link's page may follow a person.
-    if (watcherPage()) drawGoalText(hud, say(P.banner_watching) + seatName(seat, mode, dv.getUint32(10224, true)));
-    else drawWatchingBanner(hud, seat, mode, chosen.a === 1);
+    // r234: and whether the director has the camera (V gives it back)
+    const auto = S.mode === "replay" ? 0 : S.director ? 1 : 2;
+    if (watcherPage()) drawGoalText(hud, say(P.banner_watching) + seatName(seat, mode, dv.getUint32(10224, true))
+                                         + (auto === 1 ? say(P.auto_camera) : auto === 2 ? say(P.v_for_auto_camera) : ""));
+    else drawWatchingBanner(hud, seat, mode, chosen.a === 1, auto);
   } else if (!S.paused && performance.now() / 1000 < S.flagCallUntil) drawFlagCall(hud, S.flagCall[0], S.flagCall[1]);
   // Talk: E beside a contact (the Market Annex's or Town's people).
   const map = dv.getUint32(0, true), slot = dv.getUint32(4, true);
@@ -603,10 +622,14 @@ booted.catch((e) => { statusLine.textContent = say(P.could_not_load) + e.message
 // flag (512, a team game), and in a Bot Battle the bots' personalities (1024).  r233: the host
 // picks them (o.styles): 0 mixed (1024 alone), 1 plain (no 1024), 2..5 every bot aggressive,
 // careful, a hunter or a flyer (1024 and the personality in the three bits from 2048).
+// r234: King of the Hill (16384, a team game), and the match's options: the score (bits from
+// 32768: 1 short, 2 long), the time limit (from 131072: 1..3 five, ten, fifteen minutes) and the
+// weapons (from 524288: 1 rockets, 2 laser, 3 sniper rifles).
 function modeOf(o, battle) {
   const styles = battle ? (o.styles | 0) : 1;
-  return (o.teams || o.ctf ? 1 : 0) | (o.low ? 256 : 0) | (o.ctf ? 512 : 0)
-    | (styles === 1 ? 0 : 1024) | (styles >= 2 ? (styles - 1) << 11 : 0);
+  return (o.teams || o.ctf || o.hill ? 1 : 0) | (o.low ? 256 : 0) | (o.ctf ? 512 : 0)
+    | (styles === 1 ? 0 : 1024) | (styles >= 2 ? (styles - 1) << 11 : 0)
+    | (o.hill && !o.ctf ? 16384 : 0) | ((o.score | 0) % 3) * 32768 | ((o.time | 0) & 3) * 131072 | ((o.weapons | 0) & 3) * 524288;
 }
 async function play(o) {
   await booted;
@@ -662,6 +685,7 @@ function resetMatch(cfg, kind) {
   S.label = kind === "replay" ? say(P.replay) : kind === "client" ? say(P.lan_joined, MAP_TITLES[cfg.map])
     : say(cfg.lan ? P.lan_host_label : P.browser_label, MAP_TITLES[cfg.map], cfg.skill === 1 ? say(P.easy_bots) : cfg.skill === 2 ? say(P.hard_bots) : "");
   S.events = []; S.hashes = []; S.current = S.prior = null; S.watchSeat = -1; S.seatRequest = -1; S.takePending = false;
+  S.director = true; S.directorCutAt = 0; S.directorRanAt = -1; S.directorMemory = director.memory();
   S.verified = null; S.verifiedChecks = 0; S.replayEnd = false; S.speedStep = 0; S.speed = 1; S.replayPaused = false; S.dryPress = 0xffffffff;
   S.highlightPlaying = -1; S.highlightNoticeUntil = -1; S.replayScan = null; S.flagCallUntil = -1; S.paused = false; S.rightAim = S.leftDown = false;
   S.travelPending = false; S.travelTo = -1; S.travelPress = 0; S.talkOpen = -1; S.talkLine = null;
@@ -1171,7 +1195,8 @@ window.addEventListener("keydown", (e) => {
     | (S.watching ? keys.WATCHING : 0) | (killcam.statsOpen ? keys.STATS : 0) | (S.replayPaused ? keys.PAUSED : 0)
     | (first ? keys.FIRST : 0), S.speedStep, S.talkNear, S.talkOpen, S.mouseMode);
   if (k.route === 1) { menu.key(code, e.key, first); return; }
-  if (k.act === keys.ACT.watch) S.watchStep = k.watchStep;
+  if (k.act === keys.ACT.watch) { S.watchStep = k.watchStep; S.director = false; }
+  else if (k.act === keys.ACT.director) { S.director = true; S.directorCutAt = -100; }
   else if (k.act === keys.ACT.pause) { S.replayPaused = k.paused; replayControl({ paused: S.replayPaused }); }
   else if (k.act === keys.ACT.speed) { S.speedStep = k.speedStep; S.speed = k.speed; replayControl({ speed: S.speed }); }
   else if (k.act === keys.ACT.restart) { S.replayPaused = k.paused; seekTo(0); replayControl({ paused: false }); }

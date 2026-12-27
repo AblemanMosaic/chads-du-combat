@@ -100,7 +100,8 @@ function goal(hud, kind, a, b, seconds, total, seat, mode, bots, label = "") {
 }
 export const drawHighlightBanner = (hud, number, count, label, seconds, total) => goal(hud, 1, number, count, seconds, total, 0, 0, 0, label);
 export const drawReplayBanner = (hud, seconds, total, state, seat, mode, bots) => goal(hud, 2, state, 0, seconds, total, seat, mode, bots);
-export const drawWatchingBanner = (hud, seat, mode, taking) => goal(hud, 3, taking ? 1 : 0, 0, 0, 0, seat, mode, 0);
+// r234: auto 1 the director has the camera, 2 the watcher has (V gives it back), 0 neither said
+export const drawWatchingBanner = (hud, seat, mode, taking, auto = 0) => goal(hud, 3, taking ? 1 : 0, auto, 0, 0, seat, mode, 0);
 export const drawNoHighlights = (hud) => goal(hud, 4, 0, 0, 0, 0, 0, 0, 0);
 // r233: a flag call of capture the flag: call 0 taken, 1 dropped, 2 returned, 3 captured; team 0 red, 1 blue.
 export const drawFlagCall = (hud, call, team) => goal(hud, 5, call, team, 0, 0, 0, 0, 0);

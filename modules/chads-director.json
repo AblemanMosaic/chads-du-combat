@@ -1,0 +1,16 @@
+{
+ "inputCap": 10936,
+ "outputCap": 656,
+ "outputBase": 10936,
+ "arenaBase": 11592,
+ "fuel": "200000",
+ "memoryBytes": 11752,
+ "functions": 14,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.r009.candidate",
+ "js_sha256": "32d8ffd8fc263d3fee903e71da4d96e460f7b6329d60c488d0d101ce019d24b5",
+ "js_bytes": 5138,
+ "name": "chads-director",
+ "wasm_sha256": "32d8ffd8fc263d3fee903e71da4d96e460f7b6329d60c488d0d101ce019d24b5",
+ "hlir_sha256": "1a7f0217034c59d171190e8c999d2b81da7020f2d66287249b44c98947015d33"
+}

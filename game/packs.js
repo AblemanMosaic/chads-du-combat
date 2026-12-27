@@ -11,6 +11,7 @@ export const VISUAL_NAMES = [
   "world-yard", "world-town", "world-annex2", "world-square",
   "world-highrise", "world-keeps", "world-crucible",
   "flag-red", "flag-blue",          // r232: capture the flag
+  "hill-open", "hill-red", "hill-blue", "hill-both", "hill-next",   // r234: King of the Hill
 ];
 export const CAST_POSES = 19;
 export const COSTUMES = 17;

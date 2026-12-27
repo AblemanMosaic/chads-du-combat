@@ -213,7 +213,10 @@ export function wireSnapshot(frame, smoke, smokeCount, bots, slot, out = new Arr
   w.setUint32(48, n, true);
   w.setUint32(10224, bots >>> 0, true);
   if (rules && rules[0]) {
-    w.setUint32(10228, rules[0] & 7, true);
+    // r234: the options a snapshot carries (bits 0..2, 6..13: King of the Hill, the score, time and
+    // weapon choices, overtime), and a timed round's seconds left plus one in row 2's flag word
+    w.setUint32(10228, rules[0] & 16327, true);
+    w.setUint32(64 + 128 * 2 + 44, Math.floor(rules[0] / 65536) & 65535, true);
     for (let flag = 0; flag < 2; ++flag) {
       const r = 1 + 5 * flag;
       w.setUint32(64 + 128 * flag + 44, packFlag(rules[r], rules[r + 1], rules[r + 2], rules[r + 4]), true);

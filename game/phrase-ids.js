@@ -158,4 +158,7 @@ export const P = {
   watch_button: 155,
   watch_needs_windows_address: 156,
   enter_connects_watch_esc: 157,
+  mode_king_of_the_hill: 158,
+  auto_camera: 159,
+  v_for_auto_camera: 160,
 };

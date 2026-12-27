@@ -53,7 +53,7 @@ export class Progress {
       this.done = true;
       if (!this.played) return false;
       const teams = (snap.mode & 1) === 1;
-      const match = { when: Math.floor(Date.now() / 1000), map: w.getUint32(0, true), rules: (rules & 2 ? 2 : teams ? 1 : 0) + (rules & 1 ? 4 : 0),
+      const match = { when: Math.floor(Date.now() / 1000), map: w.getUint32(0, true), rules: (rules & 64 ? 3 : rules & 2 ? 2 : teams ? 1 : 0) + (rules & 1 ? 4 : 0),
                       kills: s.kills, deaths: s.deaths, shots: s.shots, hits: Math.min(s.hits, s.shots), damage: Math.round(s.damage), streak: s.best,
                       longestCm: Math.round(s.longest * 100), weapons: s.weapons, captures: this.captures, seconds: Math.max(0, Math.round(t - this.start)),
                       ended: (teams ? tracker.winner === team : human && tracker.winner === own) ? 1 : 0 };
