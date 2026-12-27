@@ -1430,6 +1430,9 @@ window.__play = {
   menu: (open) => (open ? openMenu() : closeMenu()),
   killcam: () => killcam,
   highlight: () => nextHighlight(),
+  // r236: the sound's state (sounds started, the worklet's last stats, its output channels)
+  sound: () => ({ started: sound.started, stats: sound.stats || null, channels: sound.node ? sound.node.channelCount : 0,
+                  outputChannels: sound.node ? sound.node.outputChannelCount?.[0] ?? null : null, context: sound.ctx ? sound.ctx.state : null }),
 };
 
 // For the LAN and music checks: what each side sent and received (sequence, FNV-1a 32 of the packed

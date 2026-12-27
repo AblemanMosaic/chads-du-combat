@@ -1,16 +1,16 @@
 {
- "inputCap": 32771,
- "outputCap": 1024,
- "outputBase": 32771,
- "arenaBase": 33800,
- "fuel": "2000000",
- "memoryBytes": 33800,
+ "inputCap": 32803,
+ "outputCap": 2048,
+ "outputBase": 32803,
+ "arenaBase": 34856,
+ "fuel": "8000000",
+ "memoryBytes": 35368,
  "functions": 1,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "71b8b04ff98ed733f35e3ba08a391efef8afb6dd6442f1311beefd3df0396e86",
- "js_bytes": 1209,
+ "js_sha256": "437a1c80759b3ed0152f86e47ba15afe7a1a86f764e9338df21d843e112a6978",
+ "js_bytes": 3344,
  "name": "chads-mix",
- "wasm_sha256": "71b8b04ff98ed733f35e3ba08a391efef8afb6dd6442f1311beefd3df0396e86",
- "hlir_sha256": "2c3978eb7cf0d03c4024a648edb524cba9b97e1a94730221a64446f98123a86c"
+ "wasm_sha256": "437a1c80759b3ed0152f86e47ba15afe7a1a86f764e9338df21d843e112a6978",
+ "hlir_sha256": "6b16b2da792af12948d5144a7c4a17b232e237403b404f6008c4cd9bd3c2ffeb"
 }

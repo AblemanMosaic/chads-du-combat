@@ -10,6 +10,8 @@
 // r217: the synthesis is no longer here either. The Mosaic module chads-synth
 // (windows/arena-native/chads-synth.hlir), the one the Windows audio DLL runs, makes each wave;
 // heard() asks it. The JavaScript it replaces is in _retired/r217-synth.
+// r236: stereo. observe asks the cue module for each placed sound's side (byte 5 of a command),
+// and the worklet mixes left and right through the mixing body's stereo form.
 import { MosaicInstance, Words, loadModule } from "../engine/mosaic.js";
 import { WIRE_BYTES } from "../engine/world.js";
 
@@ -46,7 +48,8 @@ export class SoundCues {
   list(words) {
     try { return this.body.run(words.view8()).output; } catch (e) { ++this.refused; return new Uint8Array(0); }
   }
-  observe(wire, ear) { return this.list(this.words.reset().w(1).f(ear[0]).f(ear[1]).f(ear[2]).bytes(new Uint8Array(wire, 0, WIRE_BYTES))); }
+  // r236: the last word (1) asks for the sides
+  observe(wire, ear) { return this.list(this.words.reset().w(1).f(ear[0]).f(ear[1]).f(ear[2]).bytes(new Uint8Array(wire, 0, WIRE_BYTES)).w(1)); }
   play(kind) { return this.list(this.words.reset().w(2).w(kind)); }
   reset() { this.list(this.words.reset().w(3)); }
 }
@@ -58,13 +61,14 @@ export class Sound {
     if (this.ctx) { if (this.ctx.state !== "running") await this.ctx.resume(); return; }
     this.ctx = new AudioContext({ sampleRate: RATE, latencyHint: "interactive" });
     await this.ctx.audioWorklet.addModule(new URL("./mixer-worklet.js", import.meta.url));
-    this.node = new AudioWorkletNode(this.ctx, "chads-mixer", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
+    this.node = new AudioWorkletNode(this.ctx, "chads-mixer", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
     this.node.port.postMessage({ type: "init", module: mixModule, meta: mixMeta });
     this.node.port.onmessage = (e) => { this.stats = e.data; };
     this.node.connect(this.ctx.destination);
   }
   setVolume(percent) { if (percent !== this.volume * 100) { this.volume = percent / 100; this.cache.clear(); } }
-  // Carries out a command list: op 1 = start a sound (kind, exploding, take, distance band).
+  // Carries out a command list: op 1 = start a sound (kind, exploding, take, distance band,
+  // r236 side: 0 the middle, else 1 + 0..16).
   run(list) {
     if (!this.node || !this.volume) return;
     for (let at = 0; at + 8 <= list.length; at += 8) {
@@ -74,7 +78,8 @@ export class Sound {
       const key = ((kind * 2 + exploding) * VARIANTS + variant) * BANDS + band;
       let wave = this.cache.get(key);
       if (!wave) { wave = heard(kind, !!exploding, variant, band, .80 * this.volume); this.cache.set(key, wave); }
-      this.node.port.postMessage({ type: "play", pcm: wave });
+      const side = list[at + 5] >= 1 && list[at + 5] <= 17 ? list[at + 5] - 1 : 8;
+      this.node.port.postMessage({ type: "play", pcm: wave, side });
       ++this.started;
     }
   }
