@@ -104,7 +104,7 @@ export function controlBytes(c) {
   const b = new ArrayBuffer(64), v = new DataView(b);
   v.setInt32(0, c.forward | 0, true); v.setInt32(4, c.right | 0, true);
   v.setFloat64(8, c.yaw, true); v.setFloat64(16, c.pitch, true);
-  v.setUint32(24, c.fire ? 1 : 0, true); v.setUint32(28, c.sprint ? 1 : 0, true); v.setUint32(32, c.jump ? 1 : 0, true);
+  v.setUint32(24, (c.fire ? 1 : 0) | (c.alt ? 2 : 0), true); v.setUint32(28, c.sprint ? 1 : 0, true); v.setUint32(32, c.jump ? 1 : 0, true);
   v.setInt32(36, c.steer | 0, true); v.setInt32(40, c.weapon, true);
   v.setUint32(44, c.use >>> 0, true); v.setUint32(48, c.reload >>> 0, true); v.setUint32(52, c.jump_press >>> 0, true);
   v.setInt32(56, c.travel_to ?? -1, true); v.setUint32(60, c.travel_press >>> 0, true);

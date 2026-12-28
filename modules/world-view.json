@@ -8,9 +8,9 @@
  "functions": 147,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "cb029e901fde46973acd3c7748b5db7082ac44997f3e93e218f56de46a8ec656",
- "js_bytes": 131241,
+ "js_sha256": "4f72ee4a4d52f85f100aea442c15f9d46c4ed9ef62c92c5e238f4b39cb41ee8c",
+ "js_bytes": 131291,
  "name": "world-view",
- "wasm_sha256": "cb029e901fde46973acd3c7748b5db7082ac44997f3e93e218f56de46a8ec656",
- "hlir_sha256": "e24a3e1c3572686e691ada2eecdc8c897194234007fdca69730d586917d0e80b"
+ "wasm_sha256": "4f72ee4a4d52f85f100aea442c15f9d46c4ed9ef62c92c5e238f4b39cb41ee8c",
+ "hlir_sha256": "bb8b4bff800a6d115648baf66fbb25b686194829c89cc602c0ea86700c935efc"
 }

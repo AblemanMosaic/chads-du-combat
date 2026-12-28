@@ -162,4 +162,5 @@ export const P = {
   auto_camera: 159,
   v_for_auto_camera: 160,
   free_camera: 161,
+  mode_elimination: 162,
 };

@@ -79,7 +79,7 @@ function fixedValue(x, digits) {
   return Number(x.toFixed(digits));
 }
 
-const LIFETIME = (kind) => (kind === 2 ? 1.60 : kind === 3 ? 1.40 : 1.85);
+const LIFETIME = (kind) => (kind === 2 ? 1.60 : kind === 3 ? 1.40 : kind === 5 ? 0.90 : kind === 6 ? 2.00 : 1.85);   // r238: 5, 6
 
 // frame: Uint8Array(11016) (command 66); smoke: Uint8Array of 20-byte records (command 67);
 // bots: the bots mask (command 70). Returns the ArenaWireSnapshot bytes, or null where the JSON
@@ -194,7 +194,7 @@ export function wireSnapshot(frame, smoke, smokeCount, bots, slot, out = new Arr
     w.setInt32(o, f.getInt32(e, true), true);
     w.setInt32(o + 4, kind, true);
     for (let k = 0; k < 6; ++k) w.setFloat64(o + 8 + 8 * k, fixed(f.getFloat64(e + 16 + 8 * k, true), 3), true);
-    const fuse = kind === 2 ? 2.25 : 2.35;
+    const fuse = kind === 2 ? 2.25 : kind === 5 ? 3.0 : 2.35;   // r238: 5, the energy orb
     w.setFloat64(o + 56, fixed(Math.min(fuse, Math.max(0, f.getFloat64(e + 64, true) - now)), 3), true);
   }
   w.setUint32(44, projectiles, true);

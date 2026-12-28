@@ -2,7 +2,8 @@
 // chads-control (chads-control.hlir): which keys are down, the look angles, the press counters
 // and each frame's control record. This only reports the raw events to it and reads the answers.
 // Keys: W/S/A/D, arrows, Space jump / jetpack, Shift sprint, 1-5 weapons, E use, R reload, F or
-// the left button fire, right button aim / scope.
+// the left button fire, right button aim / scope.  r238: G or the right button alt fire (the
+// right button scopes the sniper rifle instead).
 import { MosaicInstance, loadModule } from "../engine/mosaic.js";
 
 // KeyboardEvent.code -> the Windows virtual key the native control reads.
@@ -26,8 +27,9 @@ const bindsShipped = await loadModule("chads-binds");
 const BINDS_KEY = "chads.keys.v1";
 
 // r237: the player's key bindings. The rules (the defaults, which keys may take an action,
-// swapping, what a pressed key means) are the Mosaic module chads-binds; this keeps the nine
-// keys in localStorage and asks the module.
+// swapping, what a pressed key means) are the Mosaic module chads-binds; this keeps the ten
+// keys (r238: alt fire the tenth) in localStorage and asks the module.  Nine saved keys (r237)
+// gain alt fire's: G, or the first of Q Z X V T B no other action has.
 class Binds {
   constructor() {
     this.body = new MosaicInstance(bindsShipped.module, bindsShipped.meta);
@@ -35,18 +37,20 @@ class Binds {
     this.keys = this.ask(1).keys;
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(BINDS_KEY) || "null"); } catch { saved = null; }
-    if (Array.isArray(saved) && saved.length === 9 && saved.every((k) => Number.isInteger(k) && k >= 0 && k < 256)
+    if (Array.isArray(saved) && saved.length === 9 && saved.every((k) => Number.isInteger(k) && k >= 0 && k < 256))
+      saved = [...saved, [71, 81, 90, 88, 86, 84, 66].find((k) => !saved.includes(k)) ?? 71];
+    if (Array.isArray(saved) && saved.length === 10 && saved.every((k) => Number.isInteger(k) && k >= 0 && k < 256)
         && this.ask(4, 0, 0, saved).answer === 1) this.keys = saved;
   }
   ask(op, a = 0, b = 0, keys = this.keys) {
     const v = this.body.data;
     v.setBigUint64(0, BigInt(op), true);
-    for (let i = 0; i < 9; ++i) v.setBigUint64(8 + 8 * i, BigInt(keys ? keys[i] : 0), true);
-    v.setBigUint64(80, BigInt(a), true); v.setBigUint64(88, BigInt(b), true);
-    const r = this.body.runLength(96);
+    for (let i = 0; i < 10; ++i) v.setBigUint64(8 + 8 * i, BigInt(keys ? keys[i] : 0), true);
+    v.setBigUint64(88, BigInt(a), true); v.setBigUint64(96, BigInt(b), true);
+    const r = this.body.runLength(104);
     if (r.halt) { ++this.refused; return { answer: 0, keys: this.keys }; }
     const o = new DataView(this.body.outputView(r.length).slice().buffer), out = [];
-    for (let i = 0; i < 9; ++i) out.push(Number(o.getBigUint64(8 + 8 * i, true)));
+    for (let i = 0; i < 10; ++i) out.push(Number(o.getBigUint64(8 + 8 * i, true)));
     return { answer: Number(o.getBigUint64(0, true)), keys: out };
   }
   save() { try { localStorage.setItem(BINDS_KEY, JSON.stringify(this.keys)); return true; } catch { return false; } }
@@ -91,6 +95,7 @@ export class Control {
   get weapon() { return this.weaponNow; }
   get fire() { return this.fireNow; }
   set fire(down) { this.send(5, down ? 1n : 0n); }
+  set alt(down) { this.send(10, down ? 1n : 0n); }   // r238: the right button's alt fire
   spawn(yaw) { this.send(1, yaw); }
   face() { this.send(4); }
   keyEvent(vk, down) { if (Number.isInteger(vk) && vk >= 0 && vk < 256) this.send(2, BigInt(vk), down ? 1n : 0n); }
@@ -100,11 +105,12 @@ export class Control {
   }
   frame(elapsed, active, rightAim, locked) {
     const o = this.send(7, elapsed, BigInt((active ? 1 : 0) | (rightAim ? 2 : 0) | (locked ? 4 : 0)));
-    if (!o) return { forward: 0, right: 0, yaw: this.heading, pitch: this.aimPitch, fire: false, sprint: false, jump: false,
+    if (!o) return { forward: 0, right: 0, yaw: this.heading, pitch: this.aimPitch, fire: false, alt: false, sprint: false, jump: false,
                      steer: 0, weapon: this.weaponNow, use: 0, reload: 0, jump_press: 0, travel_to: -1, travel_press: 0 };
     return {
       forward: o.getInt32(48, true), right: o.getInt32(52, true), yaw: o.getFloat64(56, true), pitch: o.getFloat64(64, true),
-      fire: o.getUint32(72, true) === 1, sprint: o.getUint32(76, true) === 1, jump: o.getUint32(80, true) === 1,
+      fire: (o.getUint32(72, true) & 1) === 1, alt: (o.getUint32(72, true) & 2) === 2,
+      sprint: o.getUint32(76, true) === 1, jump: o.getUint32(80, true) === 1,
       steer: o.getInt32(84, true), weapon: o.getInt32(88, true), use: o.getUint32(92, true), reload: o.getUint32(96, true),
       jump_press: o.getUint32(100, true), travel_to: o.getInt32(104, true), travel_press: o.getUint32(108, true),
     };

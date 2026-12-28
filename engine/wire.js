@@ -176,14 +176,17 @@ export function controlPacket(c) {
   // r228: whether the record may be sent is the Mosaic module chads-session (engine/session.js).
   if (!session.sendable(new Uint8Array(c.buffer, c.byteOffset, 64))) return null;
   const real = (x) => (Object.is(x, -0) ? "-0" : String(x));
-  return `{"protocol":"${PROTOCOL}","input":[${ints[0]},${ints[1]},${real(yaw)},${real(pitch)},${fire ? "true" : "false"},${sprint ? "true" : "false"},${jump ? "true" : "false"},${steer},${weapon},${use},${reload},${press},${travelTo},${travelPress}]}\n`;
+  return `{"protocol":"${PROTOCOL}","input":[${ints[0]},${ints[1]},${real(yaw)},${real(pitch)},${fire & 1 ? "true" : "false"},${sprint ? "true" : "false"},${jump ? "true" : "false"},${steer},${weapon},${use},${reload},${press},${travelTo},${travelPress}${fire & 2 ? ",true" : ""}]}\n`;
+  // r238: the 15th item, alt fire, goes only while it is held (an older host still reads the line)
 }
 // parse_input: a line (without its newline) -> ArenaMatchControls bytes (64), or null.
 export function parseControls(line) {
   let body;
   try { body = JSON.parse(line); } catch { return null; }
-  if (!body || body.protocol !== PROTOCOL || !Array.isArray(body.input) || body.input.length !== 14) return null;
-  const [f, r, yaw, pitch, fire, sprint, jump, steer, weapon, use, reload, press, travelTo, travelPress] = body.input;
+  // r238: 14 items, or 15 with alt fire's (a boolean) last
+  if (!body || body.protocol !== PROTOCOL || !Array.isArray(body.input) || (body.input.length !== 14 && body.input.length !== 15)) return null;
+  const [f, r, yaw, pitch, fire, sprint, jump, steer, weapon, use, reload, press, travelTo, travelPress, alt = false] = body.input;
+  if (typeof alt !== "boolean") return null;
   const int = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
   if (!int(f, -1, 1) || !int(r, -1, 1) || typeof yaw !== "number" || yaw < -PI || yaw > PI || typeof pitch !== "number"
       || pitch < -PITCH || pitch > PITCH || typeof fire !== "boolean" || typeof sprint !== "boolean" || typeof jump !== "boolean"
@@ -192,7 +195,7 @@ export function parseControls(line) {
       || !int(travelPress, 0, 0x7fffffff)) return null;
   const b = new Uint8Array(64), v = new DataView(b.buffer);
   v.setInt32(0, f, true); v.setInt32(4, r, true); v.setFloat64(8, yaw, true); v.setFloat64(16, pitch, true);
-  v.setUint32(24, fire ? 1 : 0, true); v.setUint32(28, sprint ? 1 : 0, true); v.setUint32(32, jump ? 1 : 0, true);
+  v.setUint32(24, (fire ? 1 : 0) | (alt ? 2 : 0), true); v.setUint32(28, sprint ? 1 : 0, true); v.setUint32(32, jump ? 1 : 0, true);
   v.setInt32(36, steer, true); v.setInt32(40, weapon, true); v.setUint32(44, use, true); v.setUint32(48, reload, true);
   v.setUint32(52, press, true); v.setInt32(56, travelTo, true); v.setUint32(60, travelPress, true);
   return b;

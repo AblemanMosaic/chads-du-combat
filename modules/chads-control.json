@@ -8,9 +8,9 @@
  "functions": 14,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "f1af875818daa4bf41fe2346154fa91684e496e43fad4512be2ae1dc1339e637",
- "js_bytes": 10476,
+ "js_sha256": "db20078873e0d46ba448e93d1a46602fda2a16b4f4b7d021fe68ecb50238104e",
+ "js_bytes": 10809,
  "name": "chads-control",
- "wasm_sha256": "f1af875818daa4bf41fe2346154fa91684e496e43fad4512be2ae1dc1339e637",
- "hlir_sha256": "17b8934e724960d92ea00f9ead9df9489cd63e017654e7df0b409788806c43b6"
+ "wasm_sha256": "db20078873e0d46ba448e93d1a46602fda2a16b4f4b7d021fe68ecb50238104e",
+ "hlir_sha256": "c17d6671f61c9d685454682c4172f947060e619244708841b2df2d1cfe974f58"
 }

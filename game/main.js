@@ -18,7 +18,7 @@ import { saveReplay, listReplays, loadReplay, pruneReplays } from "./replays.js"
 import { controlBytes } from "../engine/engine.js";
 import { worldRecords, hudMap, wireSnapshot, MAP_KEYS, MAP_TITLES, WIRE_BYTES, PLAYERS } from "../engine/world.js";
 import { ReplayScan, snapOf, lround } from "./stats.js";
-import { drawEnd, drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner, drawNoHighlights, drawFlagCall, drawPanel, drawTimeline, seatName } from "./words.js";
+import { drawEnd, drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner as drawWatchingWords, drawNoHighlights, drawFlagCall, drawPanel, drawTimeline, seatName } from "./words.js";
 import { KillCam, statsRows } from "./killcam.js";
 import * as keys from "./keys.js";
 import * as director from "./director.js";   // r234: the watch camera's director
@@ -283,10 +283,21 @@ function onSnapshot(m) {
     control = new Control(inputModuleCompiled, modules["arena-input"].meta, w.getFloat64(64 + 128 * own + 64, true));
     prediction.reset();
   }
-  const watching = ownBot || !live || watcher;   // r232: a watch link's page always watches
+  // r238: out in Elimination (the options word's bit 3): the seat waits for the next fight and
+  // the camera follows a teammate still in it (the arrows change who; nothing is taken)
+  let elimMask = 0;
+  if (live && !ownBot && !watcher && (w.getUint32(10228, true) & 8) && w.getUint32(64 + 128 * own, true)
+      && w.getInt32(64 + 128 * own + 4, true) <= 0) {
+    const team = (own & 3) < 2;
+    for (let seat = 0; seat < PLAYERS; ++seat)
+      if (seat !== own && ((seat & 3) < 2) === team && w.getUint32(64 + 128 * seat, true) && w.getInt32(64 + 128 * seat + 4, true) > 0)
+        elimMask |= 1 << seat;
+  }
+  S.elimMask = elimMask; S.elimOut = elimMask !== 0;
+  const watching = ownBot || !live || watcher || S.elimOut;   // r232: a watch link's page always watches
   S.watching = watching; S.ownSlot = own; S.botsMask = m.bots;
   if (watching) {
-    if (selectWatch(wire, (S.takePending && !watcher ? keys.TAKE : 0) | (S.seatRequest >= 0 ? keys.REQUESTED : 0))) {
+    if (selectWatch(wire, (S.takePending && !watcher && !S.elimOut ? keys.TAKE : 0) | (S.seatRequest >= 0 ? keys.REQUESTED : 0))) {
       S.seatRequest = S.watchSeat; S.seatRequestAt = now;
       if (S.mode === "client") ++S.client.travelPress;      // native: ++input.travel_press, sent as 16 + seat
       else worker.postMessage({ type: "input", request: S.seatRequest });
@@ -295,7 +306,7 @@ function onSnapshot(m) {
     // r234: outside a replay the director picks whom the camera follows (the Mosaic module
     // chads-director, the one the Windows game runs), among the seats a step could reach: a
     // watcher's every player, a Bot Battle's bots.
-    if (S.director && live && S.seatRequest < 0) {
+    if (S.director && live && S.seatRequest < 0 && !S.elimOut) {
       let present = 0;
       for (let seat = 0; seat < PLAYERS; ++seat) if (w.getUint32(64 + 128 * seat, true)) present |= 1 << seat;
       const t = now / 1000, dt = S.directorRanAt < 0 ? 0 : t - S.directorRanAt;
@@ -342,6 +353,14 @@ function selectWatch(wire, flags = 0) {
   const w = new DataView(wire);
   let present = 0;
   for (let seat = 0; seat < PLAYERS; ++seat) if (w.getUint32(64 + 128 * seat, true)) present |= 1 << seat;
+  // r238: out in Elimination the seats that can be watched are the teammates still in the fight
+  // (the module's bot mask is then theirs), and a seat that cannot be steps on to one that can
+  if (S.elimOut && S.mode !== "replay") {
+    let r = keys.watch(flags & ~keys.TAKE, S.watchSeat, S.watchStep, S.ownSlot, S.elimMask, S.elimMask);
+    if (!((S.elimMask >>> r.seat) & 1)) r = keys.watch(0, r.seat, 1, S.ownSlot, S.elimMask, S.elimMask);
+    S.watchSeat = r.seat; S.watchStep = 0;
+    return false;
+  }
   const r = keys.watch(flags | (S.mode === "replay" || watcherPage() ? keys.REPLAY : 0), S.watchSeat, S.watchStep, S.ownSlot, present, S.botsMask);
   S.watchSeat = r.seat;
   S.watchStep = 0;
@@ -481,7 +500,7 @@ function drawFrame(now) {
   const composed = view.compose(rendered, yaw, pitch, scope, flying ? 5 : S.cameraIndex, W, H, look);
   if (composed.status) { statusLine.textContent = say(P.view_refused, composed.status); return; }
   const fx = fxSprites(rendered, composed.frame.eye, yaw, pitch, delay, rows) || { count: 0, alphaCount: 0 };
-  hud.watchMode = killcam.active ? 3 : !live ? 2 : S.watching ? (watcherPage() ? WATCHER_HUD_MODE : 1) : 0;
+  hud.watchMode = killcam.active ? 3 : !live ? 2 : S.watching ? (watcherPage() || S.elimOut ? WATCHER_HUD_MODE : 1) : 0;
   const aligned = Math.abs(remainder(cam.heading - cam.yaw, TAU)) < .025 && Math.abs(cam.aimPitch - cam.pitch) < .025;
   const hs = hud.compose(wire, S.mapHud, { link: S.label, menu: S.paused ? 1 : 0, header: S.mouseMode === 2 ? 1 : 0,
                                           locked: S.mouseMode === 0 ? 1 : 0, aligned: watchView || aligned ? 1 : 0, scope });
@@ -497,6 +516,12 @@ function drawFrame(now) {
   if (S.metrics.frames % 15 === 0) info();
 }
 
+// r238: out in Elimination the watching banner names the teammate followed (who may be a
+// person, not a bot) and has no camera line; otherwise it is the words module's.
+function drawWatchingBanner(hud, seat, mode, taking, auto) {
+  if (S.elimOut && S.current) drawGoalText(hud, say(P.banner_watching) + seatName(seat, mode, new DataView(S.current).getUint32(10224, true)));
+  else drawWatchingWords(hud, seat, mode, taking, auto);
+}
 // The native loop's HUD additions, in its order: the replay timeline, the goal banner, the talk
 // line, the match stats, the FPS label, the header strip, and the match menu when paused.
 function overlay(wire, live) {
@@ -1331,6 +1356,8 @@ canvas.addEventListener("mousedown", (e) => {
     S.rightAim = true; S.lastX = e.clientX; S.lastY = e.clientY;
     control.face();
     if (S.leftDown) control.fire = true;
+    // r238: with the mouse locked the right button is alt fire (the sniper rifle's is its scope)
+    if (S.mouseMode === 0 && S.locked && control.weapon !== 4) control.alt = true;
   }
 });
 window.addEventListener("mouseup", (e) => {
@@ -1349,6 +1376,7 @@ window.addEventListener("mouseup", (e) => {
   } else if (e.button === 2) {
     S.rightAim = false;
     if (S.leftDown && S.mouseMode !== 0) control.fire = false;
+    control.alt = false;
   }
 });
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -1356,6 +1384,7 @@ document.addEventListener("pointerlockchange", () => {
   S.locked = document.pointerLockElement === canvas;
   if (!S.locked) {
     control && (control.fire = false);
+    control && (control.alt = false);
     // The browser's Esc leaves the lock without a key event of its own: the menu opens as on Esc.
     if (!releasing && S.phase === "playing" && !S.paused && S.mouseMode === 0 && S.mode !== "replay") { lockLostAt = performance.now(); openMenu(); }
     releasing = false;
@@ -1417,6 +1446,7 @@ window.__play = {
   key(code, down) { const vk = boundKey(code); if (vk) control.keyEvent(vk, down); },
   look(dx, dy) { control.look(dx, dy, S.settings.mouse_x, S.settings.mouse_y, S.settings.invert_x, S.settings.invert_y, true, 0); },
   fire(down) { control.fire = down; },
+  alt(down) { control.alt = down; },   // r238
   lockForTest(on) { S.locked = on; },
   take() { S.takePending = true; },
   watch(step) {

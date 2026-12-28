@@ -65,8 +65,8 @@ export class MatchMenu {
     const m = (k, v) => d.setBigUint64(MENU + 8 * k, BigInt(v), true);
     m(0, op); m(1, key); m(2, first ? 1 : 0); m(3, ch); m(4, this.page); m(5, this.selected); m(6, this.noticeCode); m(7, this.host.replay() ? 1 : 0);
     d.setFloat64(MENU + 64, x, true); d.setFloat64(MENU + 72, y, true); m(10, s.camera); m(11, s.scope_fov);
-    // r237: the nine keys (a byte each from word 12) and the key's virtual key
-    for (let i = 0; i < 9; ++i) body.bytes[MENU + 96 + i] = binds.keys[i];
+    // r237: the keys (a byte each from word 12; r238: ten) and the key's virtual key
+    for (let i = 0; i < 10; ++i) body.bytes[MENU + 96 + i] = binds.keys[i];
     m(14, vk);
     active = this; this.after = [];
     const r = body.runLength(SIZE);
