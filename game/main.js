@@ -12,7 +12,7 @@ import { ViewComposer } from "./view.js";
 import { smoothSnapshot, remainder } from "./smooth.js";
 import { fxSprites } from "./fx.js";
 import { Hud } from "./hud.js";
-import { Control, VK } from "./controls.js";
+import { Control, VK, CODE_VK, binds } from "./controls.js";
 import { Sound, SoundCues, DRY } from "./audio.js";
 import { saveReplay, listReplays, loadReplay, pruneReplays } from "./replays.js";
 import { controlBytes } from "../engine/engine.js";
@@ -320,9 +320,10 @@ function onSnapshot(m) {
     for (let at = 0; at + 8 <= list.length; at += 8)
       if (list[at] === 1 && list[at + 1] >= 9 && list[at + 1] <= 12) {
         S.flagCall = [list[at + 1] - 9 + hill, list[at + 4]]; S.flagCallUntil = performance.now() / 1000 + 3;
-      } else if (list[at] === 2 && list[at + 1] >= 8 && list[at + 1] <= 10) {
+      } else if (list[at] === 2 && list[at + 1] >= 8 && list[at + 1] <= 11) {
         // r235: a Domination point taken, the listener's pickup, a medal (code and b from the cue
-        // module, after the call's sound); a medal counts in the profile
+        // module, after the call's sound); a medal counts in the profile.  r237: 11 an
+        // Elimination fight won (b: the team)
         S.flagCall = [list[at + 1], list[at + 4]]; S.flagCallUntil = performance.now() / 1000 + 3;
         if (list[at + 1] === 10 && !watching && live) profileMedal(list[at + 4]);
       }
@@ -657,12 +658,14 @@ booted.catch((e) => { statusLine.textContent = say(P.could_not_load) + e.message
 // 32768: 1 short, 2 long), the time limit (from 131072: 1..3 five, ten, fifteen minutes) and the
 // weapons (from 524288: 1 rockets, 2 laser, 3 sniper rifles).
 // r235: Domination (4194304, a team game, not with the flags or the hill) and the pickups (8388608).
+// r237: Elimination (2097152, a team game, not with the flags, the hill or the points).
 function modeOf(o, battle) {
   const styles = battle ? (o.styles | 0) : 1;
-  return (o.teams || o.ctf || o.hill || o.dom ? 1 : 0) | (o.low ? 256 : 0) | (o.ctf ? 512 : 0)
+  return (o.teams || o.ctf || o.hill || o.dom || o.elim ? 1 : 0) | (o.low ? 256 : 0) | (o.ctf ? 512 : 0)
     | (styles === 1 ? 0 : 1024) | (styles >= 2 ? (styles - 1) << 11 : 0)
     | (o.hill && !o.ctf ? 16384 : 0) | ((o.score | 0) % 3) * 32768 | ((o.time | 0) & 3) * 131072 | ((o.weapons | 0) & 3) * 524288
-    | (o.dom && !o.ctf && !o.hill ? 4194304 : 0) | (o.picks ? 8388608 : 0);
+    | (o.dom && !o.ctf && !o.hill ? 4194304 : 0) | (o.picks ? 8388608 : 0)
+    | (o.elim && !o.ctf && !o.hill && !o.dom ? 2097152 : 0);
 }
 async function play(o) {
   await booted;
@@ -1264,14 +1267,17 @@ window.addEventListener("keydown", (e) => {
   }
   if (k.route === 0) return;
   if (code === "KeyC" && first) { S.cameraIndex = (S.cameraIndex + 1) % 5; return; }   // the page's own camera key
-  const vk = VK[code];
-  if (vk !== undefined) control.keyEvent(vk, true);
+  // r237: through the player's key bindings (chads-binds) to the key the controls know
+  const vk = boundKey(code);
+  if (vk) control.keyEvent(vk, true);
 });
 window.addEventListener("keyup", (e) => {
   S.fly.held.delete(e.code);      // r235
-  const vk = VK[e.code];
-  if (vk !== undefined && control) control.keyEvent(vk, false);
+  const vk = boundKey(e.code);
+  if (vk && control) control.keyEvent(vk, false);
 });
+// r237: a key as the controls see it after the bindings (0: nothing)
+function boundKey(code) { const raw = CODE_VK[code]; return raw === undefined ? 0 : binds.translate(raw); }
 // r235: the free camera's keys, starting it and its eye
 const FLY_KEYS = ["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "Space", "ShiftLeft", "ShiftRight", "ControlLeft", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
 function flyToggle(on) {
@@ -1408,7 +1414,7 @@ schedule();
 
 // For the browser-pane checks: synthetic play without real devices.
 window.__play = {
-  key(code, down) { const vk = VK[code]; if (vk !== undefined) control.keyEvent(vk, down); },
+  key(code, down) { const vk = boundKey(code); if (vk) control.keyEvent(vk, down); },
   look(dx, dy) { control.look(dx, dy, S.settings.mouse_x, S.settings.mouse_y, S.settings.invert_x, S.settings.invert_y, true, 0); },
   fire(down) { control.fire = down; },
   lockForTest(on) { S.locked = on; },

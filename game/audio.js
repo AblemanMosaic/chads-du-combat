@@ -12,23 +12,28 @@
 // heard() asks it. The JavaScript it replaces is in _retired/r217-synth.
 // r236: stereo. observe asks the cue module for each placed sound's side (byte 5 of a command),
 // and the worklet mixes left and right through the mixing body's stereo form.
+// r237: muffling. observe also asks (bit 1) for a close blast's ringing (kind 13) and for byte 6
+// of each command (1: play it muffled), which heard() passes to the synthesis as its word 5.
 import { MosaicInstance, Words, loadModule } from "../engine/mosaic.js";
 import { WIRE_BYTES } from "../engine/world.js";
 
 const RATE = 22050, DRY = 8, VARIANTS = 4, BANDS = 6;
 const FLAG_CAPTURED = 12;   // r233: kinds 9..12 are capture the flag's calls (band byte: the flag's team)
+const RINGING = 13;        // r237: the ringing after a blast close by (band byte 0 or 1), the last kind
 const shipped = await loadModule("chads-synth");
 const synth = new MosaicInstance(shipped.module, shipped.meta);
 export const synthStats = { waves: 0, refused: 0, fuel: 0 };
 
 // A take as heard from band b (arena_audio_sample_heard without the WAVE header): 16-bit PCM at
 // 22,050 Hz. An unknown kind, take or band gives no samples.
-export function heard(kind, exploding, variant, band, gain) {
+// r237: muffled asks for the take muffled (an input of 48 bytes, word 5 = 1).
+export function heard(kind, exploding, variant, band, gain, muffled = false) {
   const d = synth.data;
   d.setBigUint64(0, BigInt(kind >>> 0), true); d.setBigUint64(8, exploding ? 1n : 0n, true);
   d.setBigUint64(16, BigInt(variant >>> 0), true); d.setBigUint64(24, BigInt(band >>> 0), true);
   d.setFloat64(32, gain, true);
-  const r = synth.runLength(40);
+  d.setBigUint64(40, muffled ? 1n : 0n, true);
+  const r = synth.runLength(muffled ? 48 : 40);
   ++synthStats.waves;
   const o = synth.data, at = synth.outputBase;
   if (r.halt || r.length < 16 || o.getBigUint64(at, true) !== 0n) { ++synthStats.refused; return new Int16Array(0); }
@@ -48,8 +53,8 @@ export class SoundCues {
   list(words) {
     try { return this.body.run(words.view8()).output; } catch (e) { ++this.refused; return new Uint8Array(0); }
   }
-  // r236: the last word (1) asks for the sides
-  observe(wire, ear) { return this.list(this.words.reset().w(1).f(ear[0]).f(ear[1]).f(ear[2]).bytes(new Uint8Array(wire, 0, WIRE_BYTES)).w(1)); }
+  // r236: the last word (1) asks for the sides; r237: 3 asks for the muffling too
+  observe(wire, ear) { return this.list(this.words.reset().w(1).f(ear[0]).f(ear[1]).f(ear[2]).bytes(new Uint8Array(wire, 0, WIRE_BYTES)).w(3)); }
   play(kind) { return this.list(this.words.reset().w(2).w(kind)); }
   reset() { this.list(this.words.reset().w(3)); }
 }
@@ -73,11 +78,11 @@ export class Sound {
     if (!this.node || !this.volume) return;
     for (let at = 0; at + 8 <= list.length; at += 8) {
       if (list[at] !== 1) continue;
-      const kind = list[at + 1], exploding = list[at + 2], variant = list[at + 3], band = list[at + 4];
-      if (kind > FLAG_CAPTURED || exploding > 1 || variant >= VARIANTS || band >= BANDS) continue;
-      const key = ((kind * 2 + exploding) * VARIANTS + variant) * BANDS + band;
+      const kind = list[at + 1], exploding = list[at + 2], variant = list[at + 3], band = list[at + 4], muffled = list[at + 6];
+      if (kind > RINGING || exploding > 1 || variant >= VARIANTS || band >= BANDS || muffled > 1) continue;
+      const key = (((kind * 2 + exploding) * VARIANTS + variant) * BANDS + band) * 2 + muffled;
       let wave = this.cache.get(key);
-      if (!wave) { wave = heard(kind, !!exploding, variant, band, .80 * this.volume); this.cache.set(key, wave); }
+      if (!wave) { wave = heard(kind, !!exploding, variant, band, .80 * this.volume, muffled === 1); this.cache.set(key, wave); }
       const side = list[at + 5] >= 1 && list[at + 5] <= 17 ? list[at + 5] - 1 : 8;
       this.node.port.postMessage({ type: "play", pcm: wave, side });
       ++this.started;

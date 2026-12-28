@@ -215,7 +215,7 @@ export function wireSnapshot(frame, smoke, smokeCount, bots, slot, out = new Arr
   if (rules && rules[0]) {
     // r234: the options a snapshot carries (bits 0..2, 6..13: King of the Hill, the score, time and
     // weapon choices, overtime), and a timed round's seconds left plus one in row 2's flag word
-    w.setUint32(10228, rules[0] & 65479, true);   // r235: and 14 Domination, 15 pickups
+    w.setUint32(10228, rules[0] & 65487, true);   // r235: and 14 Domination, 15 pickups; r237: 3 Elimination
     w.setUint32(64 + 128 * 2 + 44, Math.floor(rules[0] / 65536) & 65535, true);
     for (let flag = 0; flag < 2; ++flag) {
       const r = 1 + 5 * flag;

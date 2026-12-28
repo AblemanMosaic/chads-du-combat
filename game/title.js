@@ -30,11 +30,12 @@ export const hostFlags = (choice) => choice !== 1 && choice !== 2;
 // minutes) + 12 * weapons (0 all, 1 rockets, 2 laser, 3 sniper rifles).
 // r235: + 48 * pickups (0 on, 1 off) in the options, and Domination as mode 8 (9 in low gravity),
 // written from 768 up: 768 + (mode - 8) + 8 * options.
+// r237: Elimination is mode 10 (11 in low gravity), written so too.
 export function modeRules(word, flags, teamsMap = false) {
   const mode = word % 8 + 8 * Math.floor(word / 768), o = Math.floor(word / 8) % 96;
-  const kind = mode >= 8 ? 4 : mode >= 6 ? 3 : mode % 3;
-  return { teams: teamsMap || kind !== 0, ctf: kind === 2 && flags, hill: kind === 3, dom: kind === 4,
-           low: mode >= 8 ? mode === 9 : mode >= 6 ? mode === 7 : mode >= 3,
+  const kind = mode >= 10 ? 5 : mode >= 8 ? 4 : mode >= 6 ? 3 : mode % 3;
+  return { teams: teamsMap || kind !== 0, ctf: kind === 2 && flags, hill: kind === 3, dom: kind === 4, elim: kind === 5,
+           low: mode >= 10 ? mode === 11 : mode >= 8 ? mode === 9 : mode >= 6 ? mode === 7 : mode >= 3,
            score: o % 3, time: Math.floor(o / 3) % 4, weapons: Math.floor(o / 12) % 4, picks: o < 48 };
 }
 const HEADING = font(92, 700), SUBHEADING = font(34, 700), UI = font(24, 600), TAG = font(16, 600);

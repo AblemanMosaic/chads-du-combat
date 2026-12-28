@@ -1,0 +1,16 @@
+{
+ "inputCap": 96,
+ "outputCap": 80,
+ "outputBase": 96,
+ "arenaBase": 176,
+ "fuel": "20000",
+ "memoryBytes": 248,
+ "functions": 7,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.r009.candidate",
+ "js_sha256": "6e880ce22a110aa6b67be1d1556eb143eb2810d2571fcc973852a4c74ce5adae",
+ "js_bytes": 4326,
+ "name": "chads-binds",
+ "wasm_sha256": "6e880ce22a110aa6b67be1d1556eb143eb2810d2571fcc973852a4c74ce5adae",
+ "hlir_sha256": "176ff39c85a468d9fdf375f7632f65bc55dc2ad038a41484304eba2d1e508cac"
+}

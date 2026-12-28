@@ -10,7 +10,58 @@ export const VK = { KeyW: 87, KeyS: 83, KeyA: 65, KeyD: 68, ArrowUp: 38, ArrowDo
   Space: 32, ShiftLeft: 16, ShiftRight: 16, Digit1: 49, Digit2: 50, Digit3: 51, Digit4: 52, Digit5: 53,
   KeyE: 69, KeyR: 82, KeyF: 70 };
 
+// r237: every key a binding may take or the menu must name (KeyboardEvent.code -> Windows
+// virtual key), for the key bindings (the Mosaic module chads-binds) and the KEYS page.
+export const CODE_VK = { Backspace: 8, Tab: 9, Enter: 13, NumpadEnter: 13, ShiftLeft: 16, ShiftRight: 16, ControlLeft: 17,
+  ControlRight: 17, AltLeft: 18, AltRight: 18, CapsLock: 20, Escape: 27, Space: 32, PageUp: 33, PageDown: 34, End: 35,
+  Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Insert: 45, Delete: 46, Semicolon: 186,
+  Equal: 187, Comma: 188, Minus: 189, Period: 190, Slash: 191, Backquote: 192, BracketLeft: 219, Backslash: 220,
+  BracketRight: 221, Quote: 222 };
+for (let k = 0; k < 26; ++k) CODE_VK["Key" + String.fromCharCode(65 + k)] = 65 + k;
+for (let k = 0; k < 10; ++k) { CODE_VK["Digit" + k] = 48 + k; CODE_VK["Numpad" + k] = 96 + k; }
+for (let k = 1; k <= 12; ++k) CODE_VK["F" + k] = 111 + k;
+
 const shipped = await loadModule("chads-control");
+const bindsShipped = await loadModule("chads-binds");
+const BINDS_KEY = "chads.keys.v1";
+
+// r237: the player's key bindings. The rules (the defaults, which keys may take an action,
+// swapping, what a pressed key means) are the Mosaic module chads-binds; this keeps the nine
+// keys in localStorage and asks the module.
+class Binds {
+  constructor() {
+    this.body = new MosaicInstance(bindsShipped.module, bindsShipped.meta);
+    this.refused = 0;
+    this.keys = this.ask(1).keys;
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(BINDS_KEY) || "null"); } catch { saved = null; }
+    if (Array.isArray(saved) && saved.length === 9 && saved.every((k) => Number.isInteger(k) && k >= 0 && k < 256)
+        && this.ask(4, 0, 0, saved).answer === 1) this.keys = saved;
+  }
+  ask(op, a = 0, b = 0, keys = this.keys) {
+    const v = this.body.data;
+    v.setBigUint64(0, BigInt(op), true);
+    for (let i = 0; i < 9; ++i) v.setBigUint64(8 + 8 * i, BigInt(keys ? keys[i] : 0), true);
+    v.setBigUint64(80, BigInt(a), true); v.setBigUint64(88, BigInt(b), true);
+    const r = this.body.runLength(96);
+    if (r.halt) { ++this.refused; return { answer: 0, keys: this.keys }; }
+    const o = new DataView(this.body.outputView(r.length).slice().buffer), out = [];
+    for (let i = 0; i < 9; ++i) out.push(Number(o.getBigUint64(8 + 8 * i, true)));
+    return { answer: Number(o.getBigUint64(0, true)), keys: out };
+  }
+  save() { try { localStorage.setItem(BINDS_KEY, JSON.stringify(this.keys)); return true; } catch { return false; } }
+  // 1 set and saved, 2 set but not saved, 0 a key the game keeps
+  set(action, vk) {
+    const r = this.ask(2, action, vk);
+    if (r.answer !== 1) return 0;
+    this.keys = r.keys;
+    return this.save() ? 1 : 2;
+  }
+  defaults() { this.keys = this.ask(1).keys; return this.save() ? 1 : 2; }
+  // the key the controls get for a pressed one (0: nothing)
+  translate(vk) { return vk >= 0 && vk < 256 ? this.ask(3, vk).answer : 0; }
+}
+export const binds = new Binds();
 
 export class Control {
   // The first two arguments (the input body the r213 control ran) are no longer used.

@@ -10,8 +10,9 @@ import * as video from "./settings.js";
 import { MosaicInstance } from "../engine/mosaic.js";
 import { instantiate } from "../engine/chads-menu.bindings.js";
 import { shipped } from "./shipped.js";
+import { CODE_VK, binds } from "./controls.js";
 
-export const PAGE = { Main: 0, Travel: 1, Settings: 2, Video: 3, Controls: 4, Audio: 5 };
+export const PAGE = { Main: 0, Travel: 1, Settings: 2, Video: 3, Controls: 4, Audio: 5, Keys: 6 };   // r237: KEYS
 export const NOTICE = { none: 0, alive: 6, occupied: 7 };
 const KEYS = { Enter: 1, NumpadEnter: 1, Escape: 2, Backspace: 3, KeyQ: 4, ArrowUp: 5, KeyW: 5, ArrowDown: 6, KeyS: 6, Space: 7 };
 const SETTINGS = ["fps", "fullscreen", "mouse_x", "mouse_y", "invert_x", "invert_y", "camera", "scope_fov", "scope_sensitivity",
@@ -36,6 +37,8 @@ const platform = instantiate(files.module, {
     if (what === 4) return host.travel(value) ? 1 : 0;
     if (what === 5) return video.save(host.settings) ? 1 : 0;
     if (what === 7) return 1;          // the display: a page changes it when the setting is applied
+    if (what === 8) return binds.set(Math.floor(value / 256), value % 256);   // r237: a key binding
+    if (what === 9) return binds.defaults();
     // The rest may open or close screens: done when the module's run has returned.
     active.after.push(what === 1 ? () => host.resume() : what === 2 ? () => host.quit() : what === 3 ? () => host.invite() : () => host.apply(CHANGES[value]));
     return 0;
@@ -50,7 +53,7 @@ export class MatchMenu {
   constructor(host) { this.host = host; this.page = PAGE.Main; this.selected = 0; this.noticeCode = 0; this.editSensitivity = -1; this.editDigits = ""; this.hud = null; this.after = []; }
   inviting() { return !!(this.host.lanHost && this.host.lanHost()); }
   // One run of the module: op 1 open, 2 a key, 3 a click, 4 a right click, 5 draw.
-  run(op, key = 0, first = 0, ch = 0, x = 0, y = 0) {
+  run(op, key = 0, first = 0, ch = 0, x = 0, y = 0, vk = 0) {
     const d = body.data, s = this.host.settings, word = (k, v) => d.setBigUint64(8 * k, BigInt(v), true);
     body.bytes.fill(0, 0, SIZE);
     word(3, this.inviting() ? 1 : 0); word(4, this.host.mapId()); word(5, s.fps); word(6, s.fullscreen ? 1 : 0); word(7, s.mouse_x); word(8, s.mouse_y);
@@ -62,6 +65,9 @@ export class MatchMenu {
     const m = (k, v) => d.setBigUint64(MENU + 8 * k, BigInt(v), true);
     m(0, op); m(1, key); m(2, first ? 1 : 0); m(3, ch); m(4, this.page); m(5, this.selected); m(6, this.noticeCode); m(7, this.host.replay() ? 1 : 0);
     d.setFloat64(MENU + 64, x, true); d.setFloat64(MENU + 72, y, true); m(10, s.camera); m(11, s.scope_fov);
+    // r237: the nine keys (a byte each from word 12) and the key's virtual key
+    for (let i = 0; i < 9; ++i) body.bytes[MENU + 96 + i] = binds.keys[i];
+    m(14, vk);
     active = this; this.after = [];
     const r = body.runLength(SIZE);
     active = null;
@@ -78,7 +84,7 @@ export class MatchMenu {
   }
   open() { this.run(1); }
   // A key while paused; true when the menu took it.
-  key(code, key, first) { this.run(2, KEYS[code] || 0, first, key.length === 1 ? key.charCodeAt(0) : 0); return true; }
+  key(code, key, first) { this.run(2, KEYS[code] || 0, first, key.length === 1 ? key.charCodeAt(0) : 0, 0, 0, CODE_VK[code] || 0); return true; }
   // Left button up (x, y on the 1200 x 675 canvas).
   click(x, y) { this.run(3, 0, 0, 0, x, y); }
   rightClick(x, y) { this.run(4, 0, 0, 0, x, y); }
