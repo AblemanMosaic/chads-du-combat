@@ -7,6 +7,9 @@ export const MAP_KEYS = ["depot", "classic", "annex", "yard", "town", "annex2", 
 export const MAP_TITLES = ["Depot", "Classic", "Market Annex", "Signal Yard", "Town", "Annex II", "Square", "High Rise", "Twin Keeps", "The Crucible"];
 export const PLAYERS = 20;
 export const FRAME_BYTES = 11016;
+// r239: the engine keeps, after the frame, each seat's magazine of the weapon it holds (command
+// 85, 20 int32): the Shard Cannon's and the Gel Launcher's are not in the gun record.
+export const AMMO_BYTES = 80;
 export const WIRE_BYTES = 10232;
 
 export function worldRecords(buffer) {
@@ -79,7 +82,8 @@ function fixedValue(x, digits) {
   return Number(x.toFixed(digits));
 }
 
-const LIFETIME = (kind) => (kind === 2 ? 1.60 : kind === 3 ? 1.40 : kind === 5 ? 0.90 : kind === 6 ? 2.00 : 1.85);   // r238: 5, 6
+const LIFETIME = (kind) => (kind === 2 ? 1.60 : kind === 3 ? 1.40 : kind === 5 ? 0.90 : kind === 6 ? 2.00
+  : kind === 7 ? 1.40 : kind === 8 ? 0.90 : kind === 9 ? 1.60 : 1.85);   // r238: 5, 6; r239: 7..9
 
 // frame: Uint8Array(11016) (command 66); smoke: Uint8Array of 20-byte records (command 67);
 // bots: the bots mask (command 70). Returns the ArenaWireSnapshot bytes, or null where the JSON
@@ -98,7 +102,8 @@ export function flagOf(wire, team) {
            y: w.getUint32(64 + 128 * team + 124, true) / 20 - 100 };
 }
 export function wireSnapshot(frame, smoke, smokeCount, bots, slot, out = new ArrayBuffer(WIRE_BYTES), rules = null) {
-  const f = new DataView(frame.buffer, frame.byteOffset, FRAME_BYTES);
+  // r239: with the engine's ammo words after the frame when it has them
+  const f = new DataView(frame.buffer, frame.byteOffset, frame.length >= FRAME_BYTES + AMMO_BYTES ? FRAME_BYTES + AMMO_BYTES : FRAME_BYTES);
   const s = new DataView(smoke.buffer, smoke.byteOffset, smokeCount * 20);
   const w = new DataView(out);
   new Uint8Array(out).fill(0);
@@ -119,7 +124,7 @@ export function wireSnapshot(frame, smoke, smokeCount, bots, slot, out = new Arr
     const a = 64 + 104 * i, p = 4688 + 72 * i, g = 6128 + 64 * i, o = 64 + 128 * i;
     if (!f.getUint32(a, true)) continue;
     const weapon = f.getInt32(g, true);
-    if (weapon < 0 || weapon > 4) return null;
+    if (weapon < 0 || weapon > 6) return null;   // r239: 5, 6
     const health = f.getInt32(a + 4, true);
     const respawn = health ? 0 : Math.max(0, f.getFloat64(a + 88, true) - now);
     const values = [f.getFloat64(p, true), f.getFloat64(p + 16, true), f.getFloat64(p + 24, true), f.getFloat64(p + 32, true),
@@ -132,7 +137,8 @@ export function wireSnapshot(frame, smoke, smokeCount, bots, slot, out = new Arr
     w.setInt32(o + 12, f.getInt32(a + 28, true), true);
     w.setInt32(o + 16, f.getUint32(p + 68, true), true);
     w.setInt32(o + 20, weapon, true);
-    w.setInt32(o + 24, f.getInt32(g + 4 + 4 * weapon, true), true);
+    w.setInt32(o + 24, weapon <= 4 ? f.getInt32(g + 4 + 4 * weapon, true)
+      : f.byteLength >= FRAME_BYTES + AMMO_BYTES ? f.getInt32(FRAME_BYTES + 4 * i, true) : 0, true);
     w.setInt32(o + 28, f.getInt32(a + 12, true), true);
     w.setUint32(o + 32, 0 <= since && since < 0.115 ? 1 : 0, true);
     w.setUint32(o + 36, health > 0 && now < f.getFloat64(a + 80, true) ? 1 : 0, true);

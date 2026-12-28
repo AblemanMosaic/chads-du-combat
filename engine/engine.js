@@ -8,7 +8,7 @@
 // Works in a Web Worker and in Node.
 
 import { MosaicInstance, Words } from "./mosaic.js";
-import { FRAME_BYTES, PLAYERS } from "./world.js";
+import { AMMO_BYTES, FRAME_BYTES, PLAYERS } from "./world.js";
 import * as seats from "./seats.js";
 
 const P = 0x100000001b3n, M = (1n << 64n) - 1n;
@@ -150,7 +150,7 @@ export class MatchEngine {
     if (cfg.watch) { status(this.must(one(82, 0)), "drive 0"); this.bots |= 1; }
     this.request = -1;
     this.tick = 0;
-    this.frame = new Uint8Array(FRAME_BYTES);
+    this.frame = new Uint8Array(FRAME_BYTES + AMMO_BYTES);   // r239: and the ammo words (_ammo)
     this.smoke = new Uint8Array(4000);
     this.smokeCount = 0;
     this.hash = 0n; this.botsHash = 0n;
@@ -162,6 +162,7 @@ export class MatchEngine {
     const out = this.must(w.view8().slice());
     this._reads(out, 0);
     this._rules();
+    this._ammo();
   }
   // r232: a match with options (cfg.mode above its low byte: 256 low gravity, 512 capture the
   // flag, 1024 bot personalities) also reads them and its two flags (command 84) after every
@@ -182,6 +183,19 @@ export class MatchEngine {
     }
     for (let seat = 0; seat < 20; ++seat) rules.push(Number(v.getBigUint64(328 + 8 * seat, true)));
     this.rules = rules;
+  }
+  // r239: a seat holding the Shard Cannon or the Gel Launcher (weapon 5 or 6 in the frame's gun
+  // record): every seat's magazine of the weapon it holds (command 85) after the frame, where
+  // wireSnapshot reads them.  Not part of the command stream; zeros when no seat holds one.
+  _ammo() {
+    const f = new DataView(this.frame.buffer, this.frame.byteOffset, this.frame.length);
+    let wanted = false;
+    for (let i = 0; i < PLAYERS && !wanted; ++i) wanted = f.getUint32(64 + 104 * i, true) !== 0 && f.getInt32(6128 + 64 * i, true) > 4;
+    if (!wanted) { this.frame.fill(0, FRAME_BYTES); return; }
+    const r = this.match.runLength(this._put(one(85)));
+    if (r.halt || r.length !== 160) throw new Error("ammo not read");
+    const out = this.match.outputView(r.length), v = new DataView(out.buffer, out.byteOffset, out.length);
+    for (let i = 0; i < PLAYERS; ++i) f.setInt32(FRAME_BYTES + 4 * i, Number(v.getBigUint64(8 * i, true)), true);
   }
   _reads(out, at) {
     this.frame.set(out.subarray(at, at + FRAME_BYTES)); at += FRAME_BYTES;
@@ -233,6 +247,7 @@ export class MatchEngine {
     at += 32;
     this._reads(out, at);
     this._rules();
+    this._ammo();
     this.tick += 1;
     void k;
     return plan;
@@ -250,6 +265,7 @@ export class MatchEngine {
     this.frame.set(c.frame); this.smoke.set(c.smoke);
     [this.stream.h, this.stream.runs, this.stream.bytes] = c.stream;
     this._rules();
+    this._ammo();
   }
 }
 

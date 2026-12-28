@@ -13,6 +13,7 @@ export const VISUAL_NAMES = [
   "flag-red", "flag-blue",          // r232: capture the flag
   "hill-open", "hill-red", "hill-blue", "hill-both", "hill-next",   // r234: King of the Hill
   "pickup-health", "pickup-double", "pickup-speed", "pickup-armour",   // r235: pickups
+  "gun-5", "gun-6", "hands-5", "hands-6",   // r239: the Shard Cannon and the Gel Launcher
 ];
 export const CAST_POSES = 19;
 export const COSTUMES = 17;
