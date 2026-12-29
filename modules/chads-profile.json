@@ -1,16 +1,16 @@
 {
- "inputCap": 1312,
+ "inputCap": 1696,
  "outputCap": 1152,
- "outputBase": 1312,
- "arenaBase": 2464,
+ "outputBase": 1696,
+ "arenaBase": 2848,
  "fuel": "60000",
- "memoryBytes": 3616,
- "functions": 12,
+ "memoryBytes": 4000,
+ "functions": 15,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "8434e1cf0bc9f8f434b6e91aaed1b4129bdd62018c96801f930bfb0c267ab63b",
- "js_bytes": 7455,
+ "js_sha256": "74b542eff0b978139d4b8cb2c86a3ac200f73b3b38e103c430ccdc37c44bdfa3",
+ "js_bytes": 8407,
  "name": "chads-profile",
- "wasm_sha256": "8434e1cf0bc9f8f434b6e91aaed1b4129bdd62018c96801f930bfb0c267ab63b",
- "hlir_sha256": "f329d67a2eb2933c86bda88efec0df3156834c2b45f7d2a2f3507708ec8930b8"
+ "wasm_sha256": "74b542eff0b978139d4b8cb2c86a3ac200f73b3b38e103c430ccdc37c44bdfa3",
+ "hlir_sha256": "b327d15a6d02975142edc0b8e58341bf7b0351d715e1f2b4256c45a35060cb14"
 }

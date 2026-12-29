@@ -123,9 +123,34 @@ export function drawPanel(hud, titleWins, mode, winner, bots, self, rows) {
 // r235: the match-end screen under a panel of `rows` rows: the awards chads-director chose
 // (its command 3: MVP seat, kills, deaths, damage seat, damage, accuracy seat, accuracy %, hold
 // seat, hold seconds) and the seconds to the next match (0: none).
-export function drawEnd(hud, a, countdown, mode, bots, rows) {
+// r240: own, the player's own three most used weapons as [slot, accuracy %] (at most 3; none: no line)
+export function drawEnd(hud, a, countdown, mode, bots, rows, own = null) {
   const w = (x) => BigInt(Math.max(0, Math.floor(x)));
-  return draw(hud, 9, [w(a[0]), w(a[1]), w(a[3]), w(a[4]), w(a[5]), w(a[6]), w(a[7]), w(a[8]), w(countdown), mode, mask(bots), w(rows)]);
+  const values = [w(a[0]), w(a[1]), w(a[3]), w(a[4]), w(a[5]), w(a[6]), w(a[7]), w(a[8]), w(countdown), mode, mask(bots), w(rows)];
+  if (own && own.length) for (let k = 0; k < 3; ++k) values.push(k < own.length ? w(own[k][0]) : 99n, k < own.length ? w(Math.min(100, own[k][1])) : 0n);
+  return draw(hud, 9, values);
+}
+// r240: [slot, accuracy %] of the three slots with the most shots in a kills/shots/hits record of 24
+export function ownAccuracy(r) {
+  return [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => r && r[8 + k] > 0).sort((a, b) => r[8 + b] - r[8 + a] || a - b).slice(0, 3)
+    .map((k) => [k, Math.floor(Math.min(r[16 + k], r[8 + k]) * 100 / r[8 + k])]);
+}
+// r240: the hit marker (age in ms, kind 0 a hit 1 a kill), the damage marks ([sector, age ms],
+// at most 4) and the status feed ([kind, a, b, c, age ms], at most 5), drawn by the module's op 10.
+// r241: sounds, the sound indicator's marks: [sector 0..15, kind (0 a shot, 1 a blast, 2 a jetpack or vehicle), age ms]
+export function drawFeedback(hud, markerAge, markerKind, mode, bots, me, marks, lines, sounds = []) {
+  const w = (x) => BigInt(Math.max(0, Math.min(4294967295, Math.floor(x))));
+  const m = marks.slice(-4), n = lines.slice(-5);
+  const values = [w(markerAge), w(markerKind), mode, mask(bots), w(me), w(m.length)];
+  for (let k = 0; k < 4; ++k) values.push(k < m.length ? w(m[k][0]) : 0n, k < m.length ? w(m[k][1]) : 0n);
+  values.push(w(n.length));
+  for (const l of n) values.push(...l.map(w));
+  if (sounds.length) {
+    const q = sounds.slice(-8);
+    values.push(w(q.length));
+    for (const s of q) values.push(...s.map(w));
+  }
+  return draw(hud, 10, values);
 }
 // The replay's timeline: the bar at `played` of `total` seconds and a mark at each of `starts`
 // (seconds). The module takes 171 marks a run: more go in further runs, in order.

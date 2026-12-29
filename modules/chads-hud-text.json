@@ -8,11 +8,11 @@
  "functions": 35,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "825e1340d2ca2619b5628ee11805f4accac643f32e5df326674223895531874f",
- "js_bytes": 18374,
+ "js_sha256": "bde89d7931861bcbd04d22bb14d70fabaa445f601b409ee51e5983eabf3e4933",
+ "js_bytes": 18436,
  "name": "chads-hud-text",
- "wasm_sha256": "825e1340d2ca2619b5628ee11805f4accac643f32e5df326674223895531874f",
- "hlir_sha256": "89b5ac28dc78f2b2eb4732ddf1cd631ce3ad86d459919f61b5ca7f99a536bd7f",
+ "wasm_sha256": "bde89d7931861bcbd04d22bb14d70fabaa445f601b409ee51e5983eabf3e4933",
+ "hlir_sha256": "11c63ae3e0a8a33e210e9d1c2412cd90708cbf8caf1d8b7e52c8449bac3828f4",
  "effects": "platform",
  "equal_to_r004_js_target": true
 }

@@ -6,7 +6,7 @@
 // (fx.js), the HUD from the chads-hud-layout.wasm body (hud.js) with the native loop's own
 // additions (the match menu, the kill cam and match stats banners and panel, the replay timeline,
 // the talk lines, the FPS label), drawn by the WebGL2 renderer; sound from audio.js.
-import { readVisualPack, readCastPack } from "./packs.js";
+import { readVisualPack, readCastPack, VISUAL_NAMES } from "./packs.js";
 import { ArenaRenderer } from "./render.js";
 import { ViewComposer } from "./view.js";
 import { smoothSnapshot, remainder } from "./smooth.js";
@@ -15,10 +15,11 @@ import { Hud } from "./hud.js";
 import { Control, VK, CODE_VK, binds } from "./controls.js";
 import { Sound, SoundCues, DRY } from "./audio.js";
 import { saveReplay, listReplays, loadReplay, pruneReplays } from "./replays.js";
+import { parseRecord, problems as mapProblems, packWith, worldMesh } from "./mapfile.js";      // r242: a map from the editor
 import { controlBytes } from "../engine/engine.js";
 import { worldRecords, hudMap, wireSnapshot, MAP_KEYS, MAP_TITLES, WIRE_BYTES, PLAYERS } from "../engine/world.js";
 import { ReplayScan, snapOf, lround } from "./stats.js";
-import { drawEnd, drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner as drawWatchingWords, drawNoHighlights, drawFlagCall, drawPanel, drawTimeline, seatName } from "./words.js";
+import { drawFeedback, ownAccuracy, drawEnd, drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner as drawWatchingWords, drawNoHighlights, drawFlagCall, drawPanel, drawTimeline, seatName } from "./words.js";
 import { KillCam, statsRows } from "./killcam.js";
 import * as keys from "./keys.js";
 import * as director from "./director.js";   // r234: the watch camera's director
@@ -58,6 +59,9 @@ const S = {
   talkNear: -1, talkOpen: -1, talkLine: null,
   events: [], tick: 0, hash: "", stream: "", hashes: [], speedStep: 0, speed: 1, replayPaused: false, replayEnd: false,
   highlightPlaying: -1, highlightNoticeUntil: -1, replayScan: null, flagCall: [0, 0], flagCallUntil: -1,
+  // r240: the hit marker (when, 0 a hit 1 a kill), the damage marks [sector, when], the status
+  // feed [kind, a, b, c, when] (performance.now() ms), and the round and round weapon last told
+  hitAt: -1e9, hitKind: 0, hurt: [], feed: [], feedRound: -1, feedWeapon: -1, sounds: [],   // r241: sounds, the sound indicator's
   frameMs: [], tickMs: [], composeMs: [], lastFrame: 0, lastDrawn: 0, fps: 0, fpsFrames: 0, fpsStarted: 0,
   dryPress: 0xffffffff, label: "", tilesInfo: {}, metrics: { frames: 0 }, verified: null,
   settings: video.load(),
@@ -147,7 +151,30 @@ async function boot() {
   tilesManifest = manifest;
   modules = Object.fromEntries(names.map((n, i) => [n, { bytes: bins[i], meta: metas[i] }]));
   records = worldRecords(worlds);
-  renderer = new ArenaRenderer(canvas, readVisualPack(visual), readCastPack(cast));
+  // r242: ?custom=1 plays the map the editor (editor.html) handed over, in place of the map it
+  // started from, for this page only: its sight tiles are built here, it is never a LAN game and
+  // its matches are not kept as replays (a replay would meet the map it started from).
+  let matchWorlds = worlds, stock = null;
+  if (params.get("custom")) {
+    try {
+      const c = JSON.parse(sessionStorage.getItem("chads-du-combat.custom-map") || "null");
+      const record = Uint8Array.from(atob(c.record), (ch) => ch.charCodeAt(0));
+      if (!(c.base >= 0 && c.base < records.length) || mapProblems(parseRecord(record)).length) throw new Error("map");
+      stock = records[c.base];
+      records[c.base] = record;
+      matchWorlds = packWith(records, c.base, record).buffer;
+      S.custom = { base: c.base, name: String(c.name).slice(0, 31) };
+    } catch { S.custom = null; }
+  }
+  const visualMeshes = readVisualPack(visual);
+  if (S.custom) {          // r242: the edited map drawn as edited (its blocks; the base map's landscape and dressing)
+    const at = VISUAL_NAMES.indexOf(`world-${MAP_KEYS[S.custom.base]}`);
+    const before = visualMeshes[at].vertexCount;
+    visualMeshes[at] = worldMesh(visualMeshes[at], parseRecord(stock), parseRecord(records[S.custom.base]));
+    S.custom.mesh = { asset: at, before, after: visualMeshes[at].vertexCount };
+  }
+  renderer = new ArenaRenderer(canvas, visualMeshes, readCastPack(cast));
+  renderer.palette = S.settings && S.settings.colour_blind ? 1 : 0;                   // r241
   viewModule = await WebAssembly.compile(modules["world-view"].bytes);
   view = new ViewComposer(viewModule, modules["world-view"].meta);
   hud = new Hud(await WebAssembly.compile(modules["chads-hud-layout"].bytes), modules["chads-hud-layout"].meta);
@@ -180,7 +207,7 @@ async function boot() {
   worker.onmessage = onWorker;
   worker.postMessage({ type: "init", match: modules["world-match-web"].bytes.slice(0), matchMeta: modules["world-match-web"].meta,
                        tiles: modules["world-match-tiles"].bytes.slice(0), tilesMeta: modules["world-match-tiles"].meta,
-                       worlds: worlds.slice(0) });
+                       worlds: matchWorlds.slice(0) });
   await waitFor("ready");
   S.metrics.bootMs = Math.round(performance.now() - t0);
   applySettings("all");
@@ -222,6 +249,8 @@ function applySettings(changed) {
   if (changed === "all" || changed === "camera") S.cameraIndex = s.camera;
   if (changed === "all" || changed === "scope") S.scopeFov = s.scope_fov;
   if (changed === "fullscreen") setFullscreen(s.fullscreen);
+  if (renderer) renderer.palette = s.colour_blind ? 1 : 0;                            // r241: the teams' colours
+  if (changed === "sound") S.sounds = [];
 }
 function setFullscreen(on) {
   try {
@@ -257,6 +286,7 @@ function onSnapshot(m) {
     const t = m.tick / 30, snap = snapOf(wire);
     const added = scan.add(t, snap);
     killcam.observe(wire.slice(0), snap, t, added, scan.tracker, watcher);
+    feedObserve(w, added, now);                                       // r240: the status feed
     if (!watcher) progress.observe(wire, snap, t, scan.tracker);     // r232: the player's own progress
     // r235: the round's holds and awards (chads-director's command 3), kept as they were at a win
     const round = w.getUint32(8, true), won = w.getInt32(16, true) >= 0;
@@ -326,7 +356,7 @@ function onSnapshot(m) {
   if (sound.cues && !m.seeked && !m.started) {
     const p = 64 + 128 * slot;
     const ear = [w.getFloat64(p + 48, true), w.getFloat64(p + 88, true) + 1.86, w.getFloat64(p + 56, true)];
-    const list = sound.cues.observe(wire, ear);
+    const list = sound.cues.observe(wire, ear, S.settings.sound_indicator ? 15 : 7);      // r241: 8 the sound indicator
     const hill = (w.getUint32(10228, true) & 64) ? 4 : 0;   // r234: King of the Hill's calls are 4 and 6
     for (let at = 0; at + 8 <= list.length; at += 8)
       if (list[at] === 1 && list[at + 1] >= 9 && list[at + 1] <= 12) {
@@ -337,11 +367,40 @@ function onSnapshot(m) {
         // Elimination fight won (b: the team)
         S.flagCall = [list[at + 1], list[at + 4]]; S.flagCallUntil = performance.now() / 1000 + 3;
         if (list[at + 1] === 10 && !watching && live) profileMedal(list[at + 4]);
+      } else if (list[at] === 2 && list[at + 1] === 12) { S.hitAt = now; S.hitKind = list[at + 4] ? 1 : 0; }   // r240: a hit, a kill
+      else if (list[at] === 2 && list[at + 1] === 13) {                // r240: harm, and where from
+        if (list[at + 4] < 16) { S.hurt.push([list[at + 4], now]); if (S.hurt.length > 4) S.hurt.shift(); }
+      } else if (list[at] === 1 && list[at + 7] >= 1 && list[at + 7] <= 16 && (list[at + 1] <= 7)) {
+        // r241: the sound indicator: a shot, a blast, a jetpack or a vehicle, and where from
+        const kind = list[at + 2] ? 1 : list[at + 1] >= 6 ? 2 : 0;
+        S.sounds.push([list[at + 7] - 1, kind, now]); if (S.sounds.length > 8) S.sounds.shift();
       }
     if (sound.ctx) sound.run(list);
   }
   if (m.started) { S.watchCam.ready = false; S.metrics.setupMs = Math.round(m.setupMs); }
   if (m.seeked) { S.replayEnd = false; S.metrics.lastSeekMs = Math.round(m.seekMs); statusLine.textContent = S.helpText; }
+}
+// r240: the status feed's lines: each new kill of the round (killer, victim, weapon slot), the
+// mutator when a round starts, and with Weapon of the Round each new weapon.  Lines last 5 s.
+function feedObserve(w, added, now) {
+  const round = w.getUint32(8, true);
+  const mutator = (w.getUint32(10228, true) & 16) ? (w.getUint32(364, true) >>> 12) & 7 : 0;
+  if (round !== S.feedRound) {
+    S.feedRound = round; S.feedWeapon = -1; S.feed = []; S.hurt = [];
+    if (mutator >= 1 && mutator <= 4) S.feed.push([2, mutator, 0, 0, now]);
+  }
+  if (mutator === 4) {
+    const held = w.getInt32(64 + 128 * (w.getUint32(4, true) % 20) + 20, true);
+    if (held >= 0 && held <= 6 && held !== 3 && held !== S.feedWeapon) {
+      S.feedWeapon = held; S.feed.push([3, held < 5 ? held : held + 1, 0, 0, now]);
+    }
+  }
+  const kills = scan.tracker.kills;
+  for (let i = Math.max(0, kills.length - added); i < kills.length; ++i) {
+    const k = kills[i];
+    S.feed.push([1, k.killer >= 0 && k.killer < 20 ? k.killer : 99, k.victim, k.weapon >= 0 && k.weapon < 8 ? k.weapon : 99, now]);
+  }
+  while (S.feed.length && (S.feed.length > 5 || now - S.feed[0][4] >= 5000)) S.feed.shift();
 }
 function setSlot(wire, slot) { new DataView(wire).setUint32(4, slot, true); }
 // In a replay every player can be watched; in a Bot Battle, the bots (← → step through them).
@@ -497,7 +556,7 @@ function drawFrame(now) {
   const scope = S.rightAim && cam.weapon === 4 && !watchView ? S.scopeFov : 0;
   // r232: the player's own figure wears the look they chose (not a watched seat's, nor a replay's)
   const look = watchView || S.mode === "replay" || watcherPage() ? 0 : S.look;
-  const composed = view.compose(rendered, yaw, pitch, scope, flying ? 5 : S.cameraIndex, W, H, look);
+  const composed = view.compose(rendered, yaw, pitch, scope, flying ? 5 : S.cameraIndex, W, H, look | (S.settings.view_fov << 8));   // r241: the field of view
   if (composed.status) { statusLine.textContent = say(P.view_refused, composed.status); return; }
   const fx = fxSprites(rendered, composed.frame.eye, yaw, pitch, delay, rows) || { count: 0, alphaCount: 0 };
   hud.watchMode = killcam.active ? 3 : !live ? 2 : S.watching ? (watcherPage() || S.elimOut ? WATCHER_HUD_MODE : 1) : 0;
@@ -555,6 +614,15 @@ function overlay(wire, live) {
                                          + (auto === 1 ? say(P.auto_camera) : auto === 2 ? say(P.v_for_auto_camera) : ""));
     else drawWatchingBanner(hud, seat, mode, chosen.a === 1, auto);
   } else if (!S.paused && performance.now() / 1000 < S.flagCallUntil) drawFlagCall(hud, S.flagCall[0], S.flagCall[1]);
+  // r240: the hit marker, the damage marks and the status feed (chads-match-text op 10)
+  if (live && !S.paused && !killcam.active && !killcam.statsOpen) {      // none under the stats panel
+    const at = performance.now(), mode = dv.getUint32(52, true), bots = dv.getUint32(10224, true);
+    const other = watcherPage() || S.watching, me = other ? 99 : dv.getUint32(4, true);   // following someone: no "you"
+    drawFeedback(hud, other ? 1e9 : at - S.hitAt, S.hitKind, mode, bots, me,
+                 other ? [] : S.hurt.filter((h) => at - h[1] < 1000).map((h) => [h[0], at - h[1]]),
+                 S.feed.filter((l) => at - l[4] < 5000).map((l) => [l[0], l[1], l[2], l[3], at - l[4]]),
+                 S.settings.sound_indicator ? S.sounds.filter((s) => at - s[2] < 700).map((s) => [s[0], s[1], at - s[2]]) : []);
+  }
   // Talk: E beside a contact (the Market Annex's or Town's people).
   const map = dv.getUint32(0, true), slot = dv.getUint32(4, true);
   const self = player(wire, slot < 4 ? slot : 0);
@@ -609,7 +677,8 @@ function statsPanel() {
   }));
   // r235: after a win, the awards and the seconds to the next match (6 s after the win) under it
   if (last && numbers.winner >= 0 && S.awardsWon)
-    drawEnd(hud, S.awardsWon, Math.max(0, Math.ceil(killcam.winUntil - 4 - t)), numbers.mode, numbers.bots, seats.length);
+    drawEnd(hud, S.awardsWon, Math.max(0, Math.ceil(killcam.winUntil - 4 - t)), numbers.mode, numbers.bots, seats.length,
+            watcherPage() || S.watching ? null : ownAccuracy(progress.byWeapon));      // r240: the player's own accuracy by weapon
 }
 
 // r200: the replay's timeline under the banner (330..870 at y 94..102), with r201's marks.
@@ -684,13 +753,15 @@ booted.catch((e) => { statusLine.textContent = say(P.could_not_load) + e.message
 // weapons (from 524288: 1 rockets, 2 laser, 3 sniper rifles).
 // r235: Domination (4194304, a team game, not with the flags or the hill) and the pickups (8388608).
 // r237: Elimination (2097152, a team game, not with the flags, the hill or the points).
+// r240: the mutator (16777216 * 1..4: Instakill, Vampire, Big Heads, Weapon of the Round).
 function modeOf(o, battle) {
   const styles = battle ? (o.styles | 0) : 1;
   return (o.teams || o.ctf || o.hill || o.dom || o.elim ? 1 : 0) | (o.low ? 256 : 0) | (o.ctf ? 512 : 0)
     | (styles === 1 ? 0 : 1024) | (styles >= 2 ? (styles - 1) << 11 : 0)
     | (o.hill && !o.ctf ? 16384 : 0) | ((o.score | 0) % 3) * 32768 | ((o.time | 0) & 3) * 131072 | ((o.weapons | 0) & 3) * 524288
     | (o.dom && !o.ctf && !o.hill ? 4194304 : 0) | (o.picks ? 8388608 : 0)
-    | (o.elim && !o.ctf && !o.hill && !o.dom ? 2097152 : 0);
+    | (o.elim && !o.ctf && !o.hill && !o.dom ? 2097152 : 0)
+    | ((o.mutator | 0) % 5) * 16777216;
 }
 async function play(o) {
   await booted;
@@ -702,12 +773,13 @@ async function play(o) {
   const cfg = o.kind === "practice" || o.kind === "host"
     ? { map: o.map, mode: modeOf(o, false), enemies: o.enemies ? 1 : 0, seed, skill: 0, bots: 0, watch: 0, practice: 1, kind: o.kind, ...(o.kind === "host" ? { lan: 1 } : {}) }
     : { map: o.map, mode: modeOf(o, true), enemies: 1, seed, skill: o.skill, bots: o.bots, watch: o.watch ? 1 : 0, kind: "battle", lan: 1 };
+  if (customMatch(cfg)) { delete cfg.lan; if (o.kind === "host") cfg.kind = "practice"; }      // r242: an edited map stays on this page
   await startMatch(cfg);
   if (o.kind === "host" && !params.get("noinvite")) { openMenu(); openInvite(); }
 }
 
 async function prepareMap(m) {
-  const how = params.get("tiles") === "build" ? "built" : "prebuilt";
+  const how = params.get("tiles") === "build" || (S.custom && m === S.custom.base) ? "built" : "prebuilt";      // r242
   const t0 = performance.now();
   if (S.tilesLoaded && S.tilesLoaded.has(m)) return;
   let file = null;
@@ -743,8 +815,9 @@ function resetMatch(cfg, kind) {
   if (view.map !== cfg.map) view.load(cfg.map, records[cfg.map]);
   prediction.load(cfg.map, records[cfg.map]);
   S.mode = kind === "replay" ? "replay" : kind === "client" ? "client" : cfg.watch ? "battle" : "arena";
+  const mapTitle = customMatch(cfg) && kind !== "replay" && kind !== "client" ? S.custom.name : MAP_TITLES[cfg.map];      // r242
   S.label = kind === "replay" ? say(P.replay) : kind === "client" ? say(P.lan_joined, MAP_TITLES[cfg.map])
-    : say(cfg.lan ? P.lan_host_label : P.browser_label, MAP_TITLES[cfg.map], cfg.skill === 1 ? say(P.easy_bots) : cfg.skill === 2 ? say(P.hard_bots) : "");
+    : say(cfg.lan ? P.lan_host_label : P.browser_label, mapTitle, cfg.skill === 1 ? say(P.easy_bots) : cfg.skill === 2 ? say(P.hard_bots) : "");
   S.events = []; S.hashes = []; S.current = S.prior = null; S.watchSeat = -1; S.seatRequest = -1; S.takePending = false;
   S.director = true; S.directorCutAt = 0; S.directorRanAt = -1; S.directorMemory = director.memory();
   S.fly.on = false; S.fly.held.clear();      // r235
@@ -791,6 +864,8 @@ function enterPlay(help) {
   statusLine.textContent = S.helpText = help;
 }
 
+// r242: a match on the map from the editor
+const customMatch = (cfg) => !!(S.custom && cfg && cfg.map === S.custom.base);
 async function persist(final) {
   if (S.mode === "replay" || !S.cfg) return;
   if (S.mode === "client") return persistJoined();
@@ -799,6 +874,7 @@ async function persist(final) {
     worker.postMessage({ type: "stop" });
     await stopped;
   }
+  if (customMatch(S.cfg)) return;
   const record = { date: S.startedAt, cfg: S.cfg, ticks: S.tick, events: S.events.slice(), hashes: S.hashes.slice(), finalHash: [S.tick, S.hash],
                    scan: scan.closed() };
   record.hashes.push([S.tick, S.hash]);
@@ -1459,6 +1535,7 @@ window.__play = {
                             map: Number(o.map ?? params.get("map") ?? 0), teams: o.teams ?? true, ctf: !!o.ctf, low: !!o.low, enemies: true,
                             skill: o.skill ?? 0, bots: o.bots ?? 19, watch: o.watch ?? (o.mode !== "arena" && o.mode !== "practice") }),
   replay: (id) => play({ kind: "replay", id }),
+  custom: () => S.custom,      // r242: the map from the editor (its base, name and world mesh), or null
   list: () => listReplays(),
   seek: (t) => seekTo(t),
   debug: () => { const w = waitFor("debug"); worker.postMessage({ type: "debug" }); return w; },
@@ -1487,3 +1564,6 @@ window.__lan = {
 };
 
 if (params.get("autostart")) booted.then(() => window.__play.start({ mode: params.get("autostart") }));
+// r242: the editor's Play: a Bot Battle on the edited map, the player among eleven bots
+else if (params.get("custom")) booted.then(() => (S.custom ? play({ kind: "battle", map: S.custom.base, teams: false, bots: 11, skill: 0, watch: false })
+  : (statusLine.textContent = "The map from the editor could not be read; the game's own maps are here.")));

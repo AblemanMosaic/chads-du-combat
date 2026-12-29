@@ -58,6 +58,32 @@ export function view(words) {
            streak: words[8], longestCm: words[9], weapons: words.slice(10, 16), look: words[16], captures: words[17], seconds: words[18], history };
 }
 
+// r240: the weapons record, 24 words beside the profile: kills, shots and hits by weapon slot
+// (0..4 the guns, 5 a vehicle, 6 the Shard Cannon, 7 the Gel Launcher), commands 6 and 7 of the
+// module (an input of 1696 bytes).  match: 24 more to add, or null to read the record made valid.
+export const WEAPON_WORDS = 24;
+const WEAPONS_KEY = "chads-du-combat.weapons";
+export function weaponsAnswer(stored, match = null) {
+  const v = rules.data;
+  for (let i = 0; i < 212; ++i) v.setBigUint64(8 * i, 0n, true);
+  v.setBigUint64(0, match ? 6n : 7n, true);
+  const put = (at, list) => { for (let i = 0; i < WEAPON_WORDS; ++i) v.setBigUint64(8 * (at + i), BigInt(Math.max(0, Math.floor(Number(list && list[i]) || 0))), true); };
+  put(164, stored); if (match) put(188, match);
+  const r = rules.runLength(1696);
+  ++profileStats.runs;
+  if (r.halt || r.length !== 192) throw new Error(`weapons record refused (${r.halt})`);
+  const o = rules.data, at = rules.outputBase, out = [];
+  for (let i = 0; i < WEAPON_WORDS; ++i) out.push(Number(o.getBigUint64(at + 8 * i, true)));
+  return out;
+}
+export function loadWeapons() {
+  let body = null;
+  try { body = JSON.parse(localStorage.getItem(WEAPONS_KEY) || "null"); } catch { body = null; }
+  const ok = Array.isArray(body) && body.length === WEAPON_WORDS && body.every((x) => Number.isSafeInteger(x) && x >= 0);
+  return weaponsAnswer(ok ? body : null);
+}
+export function saveWeapons(words) { try { localStorage.setItem(WEAPONS_KEY, JSON.stringify(words)); return true; } catch { return false; } }
+
 export function load() {
   let body = null;
   try { body = JSON.parse(localStorage.getItem(KEY) || "null"); } catch { body = null; }

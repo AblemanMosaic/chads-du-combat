@@ -75,7 +75,7 @@ export class ArenaRenderer {
     // Cast: textures by key (key % 4 == 0 shared, else tinted per costume, made on first use).
     this.cast = cast;
     this.castTextures = new Map();
-    for (const t of cast.textures) this.castTextures.set(t.key, { record: t, base: null, tints: new Array(COSTUMES) });
+    for (const t of cast.textures) this.castTextures.set(t.key, { record: t, base: null, tints: new Array(COSTUMES + 2) });      // r241: and the two colour-blind tints
     this.castPoses = cast.poses.map((draws) => draws.map((d) => ({ mesh: this.mesh(d), key: d.textureKey })));
     // Effects and HUD instance buffers.
     this.spriteBuffer = gl.createBuffer();
@@ -113,7 +113,9 @@ export class ArenaRenderer {
     return texture;
   }
 
+  // r241: palette 1 dresses the teams (costumes 15 and 16) in tints 17 and 18
   castTexture(key, costume) {
+    if (this.palette && costume >= 15 && costume < 17) costume += 2;
     const entry = this.castTextures.get(key);
     if (entry.record.key % 4 === 0) {
       if (!entry.base) { entry.base = this.texture(entry.record.side, entry.record.rgba); ++this.textureCount; }

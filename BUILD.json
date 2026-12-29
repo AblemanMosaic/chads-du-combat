@@ -1,8 +1,8 @@
 {
  "schema": "chads.web-game.build.v1",
  "build": {
-  "id": "21e4a124",
-  "label": "r239"
+  "id": "7a5648c5",
+  "label": "r242"
  },
  "license": "All rights reserved (LICENSE.txt)",
  "local_only": true,
@@ -12,9 +12,9 @@
  },
  "modules": {
   "world-match-web": {
-   "hlir_sha256": "f3d6e17df6501273a83f2bcf247cc5faad1a466b58de486364dd5b7bfb0abea3",
-   "wasm_bytes": 406391,
-   "wasm_sha256": "f5e34a4915c6eb82a5ce6dcfb486ecb85f2bd70ffdbfca6a5f81c07f4fe3b9e3",
+   "hlir_sha256": "972f446d8d36fe1528410daa452b830254a1f18d065516d89c9dcdf7836e9f5a",
+   "wasm_bytes": 407766,
+   "wasm_sha256": "5eebb7946c51cab1301180e23b1ec19394173f365f671c3960e5955a5a957f80",
    "r003_equals_js_target": true,
    "fuel": "150000000",
    "memory_bytes": 13927704
@@ -28,9 +28,9 @@
    "memory_bytes": 23319616
   },
   "world-view": {
-   "hlir_sha256": "e0856846849f3014c93a09bd3674b63b39578de51cf98add736ee57d872a1cd0",
-   "wasm_bytes": 131815,
-   "wasm_sha256": "8fac6df3717599cb01191e4037f1e53bafa59e1badf853d1ce4acf0c9970c673",
+   "hlir_sha256": "d938480cb13b6c950c19c31d5e0d4a673822db2e27ef2c53caf34fb113e1cf0e",
+   "wasm_bytes": 132545,
+   "wasm_sha256": "011ca1b477c365483f2d87a75852f6ac4d4e122e2581f36fae7d4caa04c22fc3",
    "r003_equals_js_target": true,
    "fuel": "150000000",
    "memory_bytes": 6411808
@@ -60,12 +60,12 @@
    "memory_bytes": 8
   },
   "chads-sound-cues": {
-   "hlir_sha256": "c171ab968abefc400baa3a9593a605c192bf768dae9355641fdf8b32b7eb3591",
-   "wasm_bytes": 22887,
-   "wasm_sha256": "3b40857fc7eb4a460cb8a93ea81d23e1fc44f490987cfaba45829c64f2ec703b",
+   "hlir_sha256": "533d61d8ffb6e6067efde203fb47251818955925884914817739310373932b84",
+   "wasm_bytes": 28288,
+   "wasm_sha256": "d23d0dc8fa4cb6a7f2f708d292f7ad7e320cabfde1f8463149a602048a9c3501",
    "r003_equals_js_target": true,
    "fuel": "400000",
-   "memory_bytes": 12416
+   "memory_bytes": 12528
   },
   "chads-smooth": {
    "hlir_sha256": "ad01a9da57391ec9a975d54ed2f81519526fc119395d564f8e88be702ec15751",
@@ -92,9 +92,9 @@
    "memory_bytes": 208
   },
   "chads-wire": {
-   "hlir_sha256": "0801d09aabda092658df4c0872bd1958a45cc235d7e31fcabf2711fc99f439a9",
+   "hlir_sha256": "2457086a62946f91d332d57811aded1c20dd6e0cdb399716a89693172e691b87",
    "wasm_bytes": 32584,
-   "wasm_sha256": "7a5c76e167d18ff4f2c0e1c6e0fd1053f707b7809b1c060b976110732edb2d23",
+   "wasm_sha256": "531ff2eeac1ace310a863783a1466b7eb3575a0b0222475dab0ace86e6265193",
    "r003_equals_js_target": true,
    "fuel": "60000000",
    "memory_bytes": 2435520
@@ -148,20 +148,20 @@
    "memory_bytes": 184
   },
   "chads-synth": {
-   "hlir_sha256": "1422f9435e858a154d8fc93122a96217c6b7c912ef8dfd467fd9540e7637ddf1",
-   "wasm_bytes": 23737,
-   "wasm_sha256": "8445718f0125e183a59df1f19b60b33690d15232e395b9e8262483daf9df5cfe",
+   "hlir_sha256": "a1e42450922db7571045656dbcdaa8267526e49c43e67d81337cce1ffa6569eb",
+   "wasm_bytes": 25874,
+   "wasm_sha256": "9152cc1e81db16f4b2001c40b0ae846fa3a2549ad3037276c1e48317bbad5ef4",
    "r003_equals_js_target": true,
    "fuel": "6000000",
    "memory_bytes": 161760
   },
   "chads-profile": {
-   "hlir_sha256": "f329d67a2eb2933c86bda88efec0df3156834c2b45f7d2a2f3507708ec8930b8",
-   "wasm_bytes": 7455,
-   "wasm_sha256": "8434e1cf0bc9f8f434b6e91aaed1b4129bdd62018c96801f930bfb0c267ab63b",
+   "hlir_sha256": "b327d15a6d02975142edc0b8e58341bf7b0351d715e1f2b4256c45a35060cb14",
+   "wasm_bytes": 8407,
+   "wasm_sha256": "74b542eff0b978139d4b8cb2c86a3ac200f73b3b38e103c430ccdc37c44bdfa3",
    "r003_equals_js_target": true,
    "fuel": "60000",
-   "memory_bytes": 3616
+   "memory_bytes": 4000
   },
   "chads-director": {
    "hlir_sha256": "00c5536cf63ca22b218a92d35b8d8930a4ee199e962082ed2f528e99674bf8c5",
@@ -217,7 +217,7 @@
   "native_jpeg_bytes_mean": 45715,
   "web_jpeg_bytes_mean": 24573
  },
- "total_bytes": 51737205,
+ "total_bytes": 51827228,
  "files": [
   {
    "file": "assets/ableman-mosaic-sun-320.png",
@@ -236,8 +236,8 @@
   },
   {
    "file": "assets/arena-visuals.pack",
-   "bytes": 11320852,
-   "sha256": "0c0de69a8147eec7ea060df7fd0108d2d43d33d2976646322ef97ea8803c871d"
+   "bytes": 11337740,
+   "sha256": "4a349c07d3153e267ecbecde6b3b0686f6a9e5cdad511959d0fd53253450115d"
   },
   {
    "file": "assets/title-reel-web.pack",
@@ -350,6 +350,11 @@
    "sha256": "0270799c1ddc1abd4a619f245be638739dd9d3cc814095e2ecbc4622aa15ff25"
   },
   {
+   "file": "editor.html",
+   "bytes": 6014,
+   "sha256": "48ddd6dd2f15cdea25ae736d621009c6f6a9794eb98a190f6f29a971e3eb49e2"
+  },
+  {
    "file": "engine/chads-hud-text.bindings.js",
    "bytes": 19806,
    "sha256": "da02a4485b81171e0111c75a2c063d40c0c7c3650787bbafc7ecee39424a7dce"
@@ -357,22 +362,22 @@
   {
    "file": "engine/chads-match-text.bindings.js",
    "bytes": 20354,
-   "sha256": "5a5c4cf96cd95c746ee56bc306cefb00f240d7b4fc73ee3aa590204393e8031b"
+   "sha256": "d816c14c9fe3b07782020bf77d8be3ec1b8ef79c0cddab99d22d037ce4864cb3"
   },
   {
    "file": "engine/chads-menu.bindings.js",
    "bytes": 20278,
-   "sha256": "90807097218cebcbb7cd322be6e39a7fd421c381c20c617c53d69fd83e74bb44"
+   "sha256": "258e4cc9d150ca7f5ef1b1cc844648bb822838d4ea501b2eb34b3bc3be4135a4"
   },
   {
    "file": "engine/chads-title.bindings.js",
    "bytes": 20482,
-   "sha256": "5cb4360bc9f08dc0c30a74df7cc02ce43c85c6a6e4c2dc9b1795a153f4431ae7"
+   "sha256": "f2527f58458a1db3d7b35b9683edcd9ead70620b64681d868fec2595f7bc8aaf"
   },
   {
    "file": "engine/chads-ui-text.bindings.js",
    "bytes": 19633,
-   "sha256": "c6c79d276ddc5ce1c70ec4b418cdb787bb12487e9265b9fd36cad5df407b6ef1"
+   "sha256": "c002e8eb238fb65e52b4994fae45da1c92a4958d40c41a8934cd84e5427aa34c"
   },
   {
    "file": "engine/engine.js",
@@ -406,13 +411,13 @@
   },
   {
    "file": "engine/world.js",
-   "bytes": 15601,
-   "sha256": "0fd7d75b8f529a31c4c43d9d12e3093c6f27970f2d6a1fd18dec48a324124ee0"
+   "bytes": 15620,
+   "sha256": "a9a6cee980813ab97e118c0bd6cdd306525ddd99fac5edae69777b0eaec0cfc2"
   },
   {
    "file": "game/audio.js",
-   "bytes": 6047,
-   "sha256": "37b0cf6980dc94bd8bb61177cedf65ebda2b07dfb2511d779a7c6b9bdce58bf0"
+   "bytes": 6237,
+   "sha256": "4334ae0f27e40fc7a28deefa3a6dca32cb69a5a659d0ca60154c5809f2580b6a"
   },
   {
    "file": "game/boot.js",
@@ -438,6 +443,11 @@
    "file": "game/director.js",
    "bytes": 3852,
    "sha256": "db3267a89a11701e2fa6556a5179d0e89f47638414fb18484f650d1b48f93080"
+  },
+  {
+   "file": "game/editor.js",
+   "bytes": 18281,
+   "sha256": "5e00211f35572ef45379ce93bada706678120a0dbb7dff229f490398610c9dff"
   },
   {
    "file": "game/fx.js",
@@ -476,13 +486,18 @@
   },
   {
    "file": "game/main.js",
-   "bytes": 85582,
-   "sha256": "59b0831722891e23d2b772d54cd80738a4ff32dbc7ec845a66de963831473332"
+   "bytes": 91801,
+   "sha256": "80b364779456589de0eceeeaf30dfec603064d32cb3573d0aef7f78c05f53188"
+  },
+  {
+   "file": "game/mapfile.js",
+   "bytes": 11796,
+   "sha256": "1d8e74951cfbfc9dcf4aaf6317904db9b1c00869b4a4e69212e970682229015e"
   },
   {
    "file": "game/menu.js",
-   "bytes": 6500,
-   "sha256": "832e5f059e91d46dfb93e91e70b3645feb50a534745ed93e1dd511059fcf510b"
+   "bytes": 6756,
+   "sha256": "b9883a80901ec451ba1fe97ba64d3473dfef880a2ac3adad1bb835548ce07214"
   },
   {
    "file": "game/mixer-worklet.js",
@@ -501,28 +516,28 @@
   },
   {
    "file": "game/packs.js",
-   "bytes": 6773,
-   "sha256": "e0e157ab7cd55008a8d9646b478ce0c4800c15e157c7f9890e7fa24735dc9faf"
+   "bytes": 7057,
+   "sha256": "eaa02bd20b91eb169b780f4df2c3645d6ff7594798a17877a83dfe34fd8830f9"
   },
   {
    "file": "game/phrase-ids.js",
-   "bytes": 4483,
-   "sha256": "ab5a54987de1f8aab7c00bbf44419b3fc8c6c6c89a8deebc042ec181e6e84f18"
+   "bytes": 4739,
+   "sha256": "da943b3b82f33910c9c372c8cc948f3b7663ee213c39187bdb0ed05cb8f8a7f1"
   },
   {
    "file": "game/profile.js",
-   "bytes": 4217,
-   "sha256": "40c7f582b3230e256e0bc9e3377fdcd6fd69ccf6733fe2fbe58b052ba73ebdf0"
+   "bytes": 5763,
+   "sha256": "23593885cf73a491424ef7f74c977a142d2d766790971ef2a3cd4f1579d32100"
   },
   {
    "file": "game/progress.js",
-   "bytes": 4196,
-   "sha256": "62ccc985181179ebbb62a28079247d48aa04a2db586b032cd801bb2875760a76"
+   "bytes": 5016,
+   "sha256": "5c032e69c88c25184635c794fc63407ab0f076d00e863d7120f1f3730f2c7a93"
   },
   {
    "file": "game/render.js",
-   "bytes": 16582,
-   "sha256": "00e2b008d696995981576a74b60d2a391d6dd46f7783ad4ddec93eda8f699931"
+   "bytes": 16779,
+   "sha256": "49901b2b0b168e159f16b5041fdce7d9ae4523e5abda97f43fbf52fcfe8b6fcc"
   },
   {
    "file": "game/replays.js",
@@ -531,8 +546,8 @@
   },
   {
    "file": "game/settings.js",
-   "bytes": 3455,
-   "sha256": "704ba085b68bcd78747dbee81bfa21e16f11900075fc7541bebd3df8f78c0a43"
+   "bytes": 3959,
+   "sha256": "4891064943cf75ca3da610795530e8244155a5b59f8e33fd31a5fd3fc8d42b0c"
   },
   {
    "file": "game/shaders.js",
@@ -556,13 +571,13 @@
   },
   {
    "file": "game/title.js",
-   "bytes": 22059,
-   "sha256": "a097d833e5e08b01f8da390a5c9995e324e21e39da85a10586ea1f371a4f884a"
+   "bytes": 23233,
+   "sha256": "f09f6a31060566c09d063202a28166150d8300e43f620215c3c130c423baa279"
   },
   {
    "file": "game/uitext.js",
-   "bytes": 4877,
-   "sha256": "e2dfec1438fbd20f5d835c330bee40130b7ccfcfd9c82289a404a74c6818b3b5"
+   "bytes": 5087,
+   "sha256": "b5b54194a3394c748f30c326c25b81ebb48c65d15bb7ffcbe0c49fcb1d36a934"
   },
   {
    "file": "game/view.js",
@@ -571,8 +586,8 @@
   },
   {
    "file": "game/words.js",
-   "bytes": 9016,
-   "sha256": "a840c0ed128ce1d896c18b5764ffcf22bfb9ab2804d5d5307700cc76b48aff8c"
+   "bytes": 10641,
+   "sha256": "c7ffcaf4f18290370dd5e883d5c6b700d09c28d16a62600383abc3de3b613efc"
   },
   {
    "file": "game/worker.js",
@@ -581,8 +596,8 @@
   },
   {
    "file": "index.html",
-   "bytes": 13513,
-   "sha256": "4a0284a0c7e7b7ad8583fed72529775655e035233cb4ade94805a26b49633548"
+   "bytes": 14186,
+   "sha256": "47f9260c89c90ec74aade7ffe1429aef8e6e02b69a15b3009edb1ac10c519ea7"
   },
   {
    "file": "LICENSE.txt",
@@ -657,12 +672,12 @@
   {
    "file": "modules/chads-hud-text.json",
    "bytes": 563,
-   "sha256": "aca14dc28563a4c7e8f7976a2a87374938a7142261328999f58362115285d4d6"
+   "sha256": "321fcc3a15914098eabc90a8a90218142d7fdc114d39600ef1e1f80347ca4f93"
   },
   {
    "file": "modules/chads-hud-text.wasm",
-   "bytes": 18374,
-   "sha256": "825e1340d2ca2619b5628ee11805f4accac643f32e5df326674223895531874f"
+   "bytes": 18436,
+   "sha256": "bde89d7931861bcbd04d22bb14d70fabaa445f601b409ee51e5983eabf3e4933"
   },
   {
    "file": "modules/chads-keys.json",
@@ -687,32 +702,32 @@
   {
    "file": "modules/chads-match-text.bindings.json",
    "bytes": 1375,
-   "sha256": "2c304962e35cf1e27443e8a3234efb7ce0d5789a574e484b882b106169181c87"
+   "sha256": "2246993ed7a5fd6c45d02e18225e6f467bc10bf72160d9a0b9bcfad28bfa27d9"
   },
   {
    "file": "modules/chads-match-text.json",
    "bytes": 560,
-   "sha256": "efcc7b7df10e3a3ab7e7d088882051b1717c581e7ce98b73b95de98d94e0729e"
+   "sha256": "3f0edae22c4108f0c91856b971e54b02910a78383541ce8a115a7b97cad7d0bf"
   },
   {
    "file": "modules/chads-match-text.wasm",
-   "bytes": 17364,
-   "sha256": "06f8431ce1185fd65517e15ac4a8ade90a245209cbb9338965ae031b36e4b449"
+   "bytes": 25730,
+   "sha256": "8d776771d128cd2926c3f0e4ada6de953fbf514fd6100762183fc1a3d3c03172"
   },
   {
    "file": "modules/chads-menu.bindings.json",
    "bytes": 1305,
-   "sha256": "a879df7df9a137ff413c501ada9174579e1c20193cf8c09c1cdcc8fa4d9dc270"
+   "sha256": "e8b45ce31f86e7e7112d73d5eac43b4e1c6dd0a39f62af808122875f275420a6"
   },
   {
    "file": "modules/chads-menu.json",
    "bytes": 557,
-   "sha256": "8d86268e0bec88b41cf5a009dbe2b4ecf4a8dd0f1dbbd75d7d5242f47b7b2247"
+   "sha256": "c702c22dedbe84c6af924c2d37338fbc3e1d4156e384f16deb02a66c9d7ac7a0"
   },
   {
    "file": "modules/chads-menu.wasm",
-   "bytes": 24328,
-   "sha256": "77c73db3ba7342f6680112a803218a26199670458775f4b5d1ec66f6c53478c2"
+   "bytes": 25492,
+   "sha256": "f3dd9a8b05606b03ee09598dc65e8a26c02866dcdf2e81c6e515773b31ffb36d"
   },
   {
    "file": "modules/chads-mix.json",
@@ -737,12 +752,12 @@
   {
    "file": "modules/chads-profile.json",
    "bytes": 500,
-   "sha256": "d5330989a10acdb18e1a4d5ce1d36cfc4c5df53a7335841588fd88b40faef094"
+   "sha256": "6aaf45b6e607e49732732dfd2a6e67afd13c913fa709b9975bd9cfcd30c7d358"
   },
   {
    "file": "modules/chads-profile.wasm",
-   "bytes": 7455,
-   "sha256": "8434e1cf0bc9f8f434b6e91aaed1b4129bdd62018c96801f930bfb0c267ab63b"
+   "bytes": 8407,
+   "sha256": "74b542eff0b978139d4b8cb2c86a3ac200f73b3b38e103c430ccdc37c44bdfa3"
   },
   {
    "file": "modules/chads-seats.json",
@@ -777,12 +792,12 @@
   {
    "file": "modules/chads-sound-cues.json",
    "bytes": 508,
-   "sha256": "98c638a15a5b4ab944d3df90440c362db8f1c8db0a2d8c5b2b09c2756115375d"
+   "sha256": "da9541944da29a1408ae0b53fa9e9c1b4ecc9bb48406fe65447a4270f02031e2"
   },
   {
    "file": "modules/chads-sound-cues.wasm",
-   "bytes": 22887,
-   "sha256": "3b40857fc7eb4a460cb8a93ea81d23e1fc44f490987cfaba45829c64f2ec703b"
+   "bytes": 28288,
+   "sha256": "d23d0dc8fa4cb6a7f2f708d292f7ad7e320cabfde1f8463149a602048a9c3501"
   },
   {
    "file": "modules/chads-stats.json",
@@ -797,52 +812,52 @@
   {
    "file": "modules/chads-synth.json",
    "bytes": 501,
-   "sha256": "47f2d06515ee6c61704813199b4fce959e7c4a29e6f981730b3c67404c3f7618"
+   "sha256": "98e1fa93b39baec66f43685a39e80b32833f8847bac2bfd7e25cf478db46efdb"
   },
   {
    "file": "modules/chads-synth.wasm",
-   "bytes": 23737,
-   "sha256": "8445718f0125e183a59df1f19b60b33690d15232e395b9e8262483daf9df5cfe"
+   "bytes": 25874,
+   "sha256": "9152cc1e81db16f4b2001c40b0ae846fa3a2549ad3037276c1e48317bbad5ef4"
   },
   {
    "file": "modules/chads-title.bindings.json",
    "bytes": 1508,
-   "sha256": "95abcbaae1ac25710f7c7fe3c478380d797f8cd6d210a67484a943527418d704"
+   "sha256": "910d229784d6598e4ae52e05e3ed0e4601aebae59acc3f627410e7e39d6cc112"
   },
   {
    "file": "modules/chads-title.json",
    "bytes": 558,
-   "sha256": "d8b2408616420e6e3cb180fc22e7dbe5d9d21c6deba62fc053edb1af500f8d3b"
+   "sha256": "fcec0e0dca0a08888cc6a4652fce424ea8f1a672b9a01f52e112dc62589fe46f"
   },
   {
    "file": "modules/chads-title.wasm",
-   "bytes": 45694,
-   "sha256": "cf1fdaa07df813f3437d373c686fbdd834c86771b74be2a058daf90438bd2c37"
+   "bytes": 46447,
+   "sha256": "d5b520b73361aba3aaad7a499843194bdd96eb0a8700ce8857f3bce75cf6dd5f"
   },
   {
    "file": "modules/chads-ui-text.bindings.json",
    "bytes": 657,
-   "sha256": "5f77c3f76aa331430844aa646c4da4c7c3271181b3bbf101ee8b6a35eb032c4d"
+   "sha256": "fc4a6361c1ff501d871433464865bddd5eb4e776549a55ff422347f8ca72fa0e"
   },
   {
    "file": "modules/chads-ui-text.json",
    "bytes": 559,
-   "sha256": "858829fcac5ac0b9a4ec1351cf0c96078a605bf32a120dcf0ac70834c2fa4b12"
+   "sha256": "6d90a4fd7ac12080ebd1a35547999cc00c451402083179ae5af6ca865aaad3cb"
   },
   {
    "file": "modules/chads-ui-text.wasm",
-   "bytes": 45006,
-   "sha256": "468335dc97fa1df373232cc38ccbd472c066bdfc765c3c86e54e68be345325a1"
+   "bytes": 47137,
+   "sha256": "21aeeb4c3590850fa2333864f87288a3d1c29723b25a92fb3d90eae3bc1fddcf"
   },
   {
    "file": "modules/chads-wire.json",
    "bytes": 515,
-   "sha256": "a1fb8e738a2c21a19436c9cfa6457becfdeb7dcd665ec4e7944440defb117b89"
+   "sha256": "77046b6d50dded9c6a72ae8069f69900755831932762cde2aca377b2508d5b02"
   },
   {
    "file": "modules/chads-wire.wasm",
    "bytes": 32584,
-   "sha256": "7a5c76e167d18ff4f2c0e1c6e0fd1053f707b7809b1c060b976110732edb2d23"
+   "sha256": "531ff2eeac1ace310a863783a1466b7eb3575a0b0222475dab0ace86e6265193"
   },
   {
    "file": "modules/world-match-tiles.json",
@@ -857,12 +872,12 @@
   {
    "file": "modules/world-match-web.json",
    "bytes": 521,
-   "sha256": "525e23c711c1b4a0bae02d33b4281ae9c62daf3695491b13ebb6e57314b72cbd"
+   "sha256": "7c53a86b823ba0c281da0e4bb6b5e2909715929ff91c3750dd0737af31e45ea4"
   },
   {
    "file": "modules/world-match-web.wasm",
-   "bytes": 406391,
-   "sha256": "f5e34a4915c6eb82a5ce6dcfb486ecb85f2bd70ffdbfca6a5f81c07f4fe3b9e3"
+   "bytes": 407766,
+   "sha256": "5eebb7946c51cab1301180e23b1ec19394173f365f671c3960e5955a5a957f80"
   },
   {
    "file": "modules/world-motion.json",
@@ -877,12 +892,12 @@
   {
    "file": "modules/world-view.json",
    "bytes": 514,
-   "sha256": "662282fa1008c1fb5719757417d18cc6905aca355983a465ec1ae2bc470ae024"
+   "sha256": "d97c9a561682934b21b736b10d2472e999ca0f4f3c066948450bc105f4bad617"
   },
   {
    "file": "modules/world-view.wasm",
-   "bytes": 131815,
-   "sha256": "8fac6df3717599cb01191e4037f1e53bafa59e1badf853d1ce4acf0c9970c673"
+   "bytes": 132545,
+   "sha256": "011ca1b477c365483f2d87a75852f6ac4d4e122e2581f36fae7d4caa04c22fc3"
   },
   {
    "file": "music/chads-gameplay-loop.mp3",
@@ -902,7 +917,7 @@
   {
    "file": "proof/native-hashes.json",
    "bytes": 578309,
-   "sha256": "f9d1f27cd49347db95fefe425445d6ee65969318cd289442d80280554bdc60b4"
+   "sha256": "36c07ce94ab10166c434b0b4698b960f8a95614e716a9f3bf503ee3eb455483a"
   },
   {
    "file": "proof/proof-core.js",

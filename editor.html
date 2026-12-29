@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chads du Combat: Map editor</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0a1116; color: #e8e4d6; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  body { display: grid; grid-template-rows: auto 1fr; }
+  header { display: flex; gap: 12px; align-items: center; padding: 6px 14px; border-bottom: 1px solid #1c2a33; }
+  header h1 { margin: 0; font: 700 15px/1.2 "Segoe UI", system-ui, sans-serif; color: #ffb455; letter-spacing: .04em; }
+  header .gap { flex: 1; }
+  header a { color: #8fc7e8; }
+  main { display: grid; grid-template-columns: 1fr 320px; min-height: 0; }
+  #stage { position: relative; min-width: 0; min-height: 0; background: #06090c; }
+  #plan { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+  #plan:focus-visible { outline: 3px solid #5bd9de; outline-offset: -3px; }
+  #where { position: absolute; left: 10px; bottom: 8px; color: #8798a3; font: 12px/1.4 ui-monospace, Consolas, monospace; pointer-events: none; }
+  aside { overflow: auto; padding: 10px 14px 18px; border-left: 1px solid #1c2a33; background: #0d1820; }
+  aside h2 { margin: 14px 0 6px; font: 600 12px/1.3 "Segoe UI", system-ui, sans-serif; color: #ffb455; letter-spacing: .06em; text-transform: uppercase; }
+  aside h2:first-child { margin-top: 2px; }
+  label { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
+  label > span { width: 92px; color: #b9c4c9; }
+  input, select, button { font: inherit; color: #e8e4d6; background: #0a1116; border: 1px solid #2c4350; border-radius: 4px; padding: 3px 6px; }
+  input[type=number] { width: 84px; }
+  input[type=text] { flex: 1; min-width: 0; }
+  input[type=color] { width: 48px; height: 26px; padding: 1px; }
+  button { cursor: pointer; }
+  button:hover { border-color: #8fc7e8; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #5bd9de; outline-offset: 1px; }
+  button[aria-pressed=true] { border-color: #ffb455; color: #ffb455; }
+  button.primary { border-color: #d89a49; color: #fff1d6; background: #3a2610; }
+  button:disabled { opacity: .45; cursor: default; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .quiet { color: #8798a3; font-size: 12px; }
+  #problems { margin: 6px 0; padding-left: 18px; color: #ff8f7a; }
+  #problems:empty::before { content: "None: the map can be played."; color: #7fd48a; margin-left: -18px; }
+  #saved { list-style: none; margin: 4px 0; padding: 0; }
+  #saved li { display: flex; gap: 6px; align-items: center; margin: 3px 0; }
+  #saved li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #status { min-height: 1.4em; color: #ffb455; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; grid-template-rows: 60vh auto; } aside { border-left: 0; border-top: 1px solid #1c2a33; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Chads du Combat: Map editor</h1>
+  <span class="gap"></span>
+  <a href="index.html">Back to the game</a>
+</header>
+<main>
+  <div id="stage">
+    <canvas id="plan" tabindex="0" aria-label="The map from above. Drag to move a block or a spawn; with the Block tool, drag to draw a block."></canvas>
+    <div id="where"></div>
+  </div>
+  <aside>
+    <h2>Map</h2>
+    <label><span>Start from</span><select id="base"></select></label>
+    <div class="row"><button id="fresh" type="button">Open this map</button><button id="clear" type="button">Empty it</button></div>
+    <label><span>Name</span><input id="name" type="text" maxlength="31" spellcheck="false"></label>
+    <p class="quiet" id="counts"></p>
+
+    <h2>Tool</h2>
+    <div class="row" role="group" aria-label="Tool">
+      <button id="toolSelect" type="button" aria-pressed="true" title="V">Select and move</button>
+      <button id="toolBlock" type="button" aria-pressed="false" title="B">Draw a block</button>
+    </div>
+    <label><span>Snap</span><select id="snap"><option value="0">Off</option><option value="0.5" selected>0.5 m</option><option value="1">1 m</option><option value="2">2 m</option></select></label>
+    <p class="quiet">Drag the numbered spawns to move them; Shift and drag one to turn it. Wheel to zoom, right button to pan. Delete removes the selected block; Ctrl+Z undoes, Ctrl+Y redoes.</p>
+
+    <h2>Selected block</h2>
+    <div id="block">
+      <label><span>West, east</span><input id="x0" type="number" step="0.5"><input id="x1" type="number" step="0.5"></label>
+      <label><span>North, south</span><input id="z0" type="number" step="0.5"><input id="z1" type="number" step="0.5"></label>
+      <label><span>Bottom, top</span><input id="bottom" type="number" step="0.25"><input id="top" type="number" step="0.25"></label>
+      <label><span>Colour</span><input id="color" type="color"></label>
+      <label><span>Solid</span><input id="solid" type="checkbox"></label>
+      <label><span>On HUD map</span><input id="overview" type="checkbox"></label>
+      <div class="row"><button id="duplicate" type="button">Duplicate</button><button id="remove" type="button">Delete</button></div>
+    </div>
+    <p class="quiet" id="noBlock">No block is selected.</p>
+
+    <h2>Problems</h2>
+    <ul id="problems"></ul>
+
+    <h2>Play and keep</h2>
+    <div class="row"><button id="play" type="button" class="primary">Play a Bot Battle here</button></div>
+    <div class="row"><button id="undo" type="button">Undo</button><button id="redo" type="button">Redo</button></div>
+    <div class="row"><button id="save" type="button">Save in this browser</button><button id="export" type="button">Export file</button>
+      <button id="import" type="button">Import file</button><input id="file" type="file" accept=".chadsmap" hidden></div>
+    <ul id="saved" aria-label="Maps saved in this browser"></ul>
+    <p id="status" role="status"></p>
+  </aside>
+</main>
+<script type="module" src="game/editor.js"></script>
+</body>
+</html>

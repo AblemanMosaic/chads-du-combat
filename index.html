@@ -16,6 +16,9 @@
   #logo:hover { background: rgba(255, 255, 255, .08); }
   #howto { padding: 4px 12px; border-color: #2c4350; }
   #howto:hover { border-color: #8fc7e8; background: rgba(143, 199, 232, .10); }
+  #editor { padding: 4px 12px; color: #8fc7e8; text-decoration: none; border: 1px solid #2c4350; border-radius: 4px; }
+  #editor:hover { border-color: #8fc7e8; background: rgba(143, 199, 232, .10); }
+  #editor:focus-visible { outline: 3px solid #5bd9de; outline-offset: 2px; }
   header #build { color: #6f8290; font: 12px/1.4 ui-monospace, Consolas, monospace; white-space: nowrap; }
   @media (max-width: 560px) { header #build { display: none; } }
   /* The About and How to play boxes. */
@@ -105,6 +108,7 @@
   <button id="logo" type="button" aria-label="About this game" title="About"><img src="assets/ableman-mosaic-sun-64.png" alt="Ableman Mosaic" width="30" height="30"></button>
   <h1>CHADS DU COMBAT: PART DEUX</h1>
   <span class="gap"></span>
+  <a id="editor" href="editor.html">Map editor</a>
   <button id="howto" type="button">How to play</button>
   <span id="build"></span>
 </header>
@@ -197,6 +201,11 @@
     <dt>H</dt><dd>highlights</dd>
     <dt>Timeline</dt><dd>drag to seek</dd>
   </dl>
+  <h3>Map editor</h3>
+  <p>The <a href="editor.html">Map editor</a> starts from one of the maps: move, resize, recolour,
+  draw and delete its blocks, move and turn its four spawns, then play a Bot Battle on it in this
+  browser, save it here or export it as a file. An edited map is never a LAN game and is not
+  kept as a replay.</p>
   <button class="close" type="button" data-close>Close</button>
 </dialog>
 <script src="game/boot.js"></script>

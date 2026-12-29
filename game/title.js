@@ -31,12 +31,15 @@ export const hostFlags = (choice) => choice !== 1 && choice !== 2;
 // r235: + 48 * pickups (0 on, 1 off) in the options, and Domination as mode 8 (9 in low gravity),
 // written from 768 up: 768 + (mode - 8) + 8 * options.
 // r237: Elimination is mode 10 (11 in low gravity), written so too.
+// r240: above all that, 1536 * the mutator (0 none, 1 Instakill, 2 Vampire, 3 Big Heads, 4 Weapon
+// of the Round).
 export function modeRules(word, flags, teamsMap = false) {
-  const mode = word % 8 + 8 * Math.floor(word / 768), o = Math.floor(word / 8) % 96;
+  const mode = word % 8 + 8 * Math.floor((word % 1536) / 768), o = Math.floor(word / 8) % 96;
   const kind = mode >= 10 ? 5 : mode >= 8 ? 4 : mode >= 6 ? 3 : mode % 3;
   return { teams: teamsMap || kind !== 0, ctf: kind === 2 && flags, hill: kind === 3, dom: kind === 4, elim: kind === 5,
            low: mode >= 10 ? mode === 11 : mode >= 8 ? mode === 9 : mode >= 6 ? mode === 7 : mode >= 3,
-           score: o % 3, time: Math.floor(o / 3) % 4, weapons: Math.floor(o / 12) % 4, picks: o < 48 };
+           score: o % 3, time: Math.floor(o / 3) % 4, weapons: Math.floor(o / 12) % 4, picks: o < 48,
+           mutator: Math.floor(word / 1536) % 5 };
 }
 const HEADING = font(92, 700), SUBHEADING = font(34, 700), UI = font(24, 600), TAG = font(16, 600);
 
@@ -148,8 +151,23 @@ export function profileLines(words) {
                  say(P.profile_best, v.streak, Math.floor(v.longestCm / 100), v.captures),
                  say(P.profile_looks, e.open, profile.LOOKS, profile.medals(words).reduce((a, b) => a + b, 0))];   // r235: and the medals won
   if (!v.history.length) lines.push(say(P.profile_no_matches));
-  for (const h of v.history.slice(0, 2)) lines.push(matchLine(h));
+  // r240: with a weapons record, the last match and the four weapons with the most kills (their
+  // accuracy: hits of shots, rounded down); without one, the last two matches as before
+  const line = weaponsLine();
+  for (const h of v.history.slice(0, line ? 1 : 2)) lines.push(matchLine(h));
+  if (line) lines.push(line);
   return lines;
+}
+const WEAPON_NAMES = () => [P.profile_w0, P.profile_w1, P.profile_w2, P.profile_w3, P.profile_w4, P.profile_w5, P.profile_w6, P.profile_w7];
+export function weaponsLine(record = null) {
+  let r = record;
+  try { if (!r) r = profile.loadWeapons(); } catch { return ""; }
+  const used = [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => r[k] > 0 || r[8 + k] > 0)
+    .sort((a, b) => r[b] - r[a] || r[8 + b] - r[8 + a] || a - b).slice(0, 4);
+  if (!used.length) return "";
+  const names = WEAPON_NAMES();
+  return say(P.profile_weapons) + used.map((k) => say(P.profile_sep) + say(names[k])
+    + (r[8 + k] > 0 ? say(P.profile_weapon_numbers, r[k], Math.floor(r[16 + k] * 100 / r[8 + k])) : say(P.profile_weapon_kills, r[k]))).join("");
 }
 // The chosen look's place among the open looks (1 the first) and how many are open.
 export function lookPlace(words) {

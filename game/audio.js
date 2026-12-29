@@ -19,7 +19,8 @@ import { WIRE_BYTES } from "../engine/world.js";
 
 const RATE = 22050, DRY = 8, VARIANTS = 4, BANDS = 6;
 const FLAG_CAPTURED = 12;   // r233: kinds 9..12 are capture the flag's calls (band byte: the flag's team)
-const RINGING = 13;        // r237: the ringing after a blast close by (band byte 0 or 1), the last kind
+const RINGING = 13;        // r237: the ringing after a blast close by (band byte 0 or 1)
+const LAST_KIND = 15;      // r240: 14 a hit, 15 a kill confirmed (the hit feedback), the last kinds
 const shipped = await loadModule("chads-synth");
 const synth = new MosaicInstance(shipped.module, shipped.meta);
 export const synthStats = { waves: 0, refused: 0, fuel: 0 };
@@ -53,8 +54,9 @@ export class SoundCues {
   list(words) {
     try { return this.body.run(words.view8()).output; } catch (e) { ++this.refused; return new Uint8Array(0); }
   }
-  // r236: the last word (1) asks for the sides; r237: 3 asks for the muffling too
-  observe(wire, ear) { return this.list(this.words.reset().w(1).f(ear[0]).f(ear[1]).f(ear[2]).bytes(new Uint8Array(wire, 0, WIRE_BYTES)).w(3)); }
+  // r236: the last word (1) asks for the sides; r237: 3 asks for the muffling too; r240: 7 the hit feedback too;
+  // r241: 15 the sound indicator's directions too (byte 7)
+  observe(wire, ear, ask = 7) { return this.list(this.words.reset().w(1).f(ear[0]).f(ear[1]).f(ear[2]).bytes(new Uint8Array(wire, 0, WIRE_BYTES)).w(ask)); }
   play(kind) { return this.list(this.words.reset().w(2).w(kind)); }
   reset() { this.list(this.words.reset().w(3)); }
 }
@@ -79,7 +81,7 @@ export class Sound {
     for (let at = 0; at + 8 <= list.length; at += 8) {
       if (list[at] !== 1) continue;
       const kind = list[at + 1], exploding = list[at + 2], variant = list[at + 3], band = list[at + 4], muffled = list[at + 6];
-      if (kind > RINGING || exploding > 1 || variant >= VARIANTS || band >= BANDS || muffled > 1) continue;
+      if (kind > LAST_KIND || exploding > 1 || variant >= VARIANTS || band >= BANDS || muffled > 1) continue;
       const key = (((kind * 2 + exploding) * VARIANTS + variant) * BANDS + band) * 2 + muffled;
       let wave = this.cache.get(key);
       if (!wave) { wave = heard(kind, !!exploding, variant, band, .80 * this.volume, muffled === 1); this.cache.set(key, wave); }

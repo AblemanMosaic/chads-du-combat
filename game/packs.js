@@ -14,6 +14,7 @@ export const VISUAL_NAMES = [
   "hill-open", "hill-red", "hill-blue", "hill-both", "hill-next",   // r234: King of the Hill
   "pickup-health", "pickup-double", "pickup-speed", "pickup-armour",   // r235: pickups
   "gun-5", "gun-6", "hands-5", "hands-6",   // r239: the Shard Cannon and the Gel Launcher
+  "head-big",                               // r240: Big Heads (r241: named here too; the r240 page refused the pack)
 ];
 export const CAST_POSES = 19;
 export const COSTUMES = 17;
@@ -136,6 +137,8 @@ export const COSTUME_TINTS = [
   [0x8a7f3a, 0x3c3f4a, 0xc89a72], [0xc0392b, 0x5b3a29, 0xe2b48c], [0x4fa3d1, 0x30363c, 0x9a6a48],
   [0x6abf4b, 0x6b3f5a, 0xd09a70],
   [0xd8282a, 0x9c1f22, 0xbf885e], [0x2f6fe0, 0x1f3f9c, 0xc8956a],
+  // r241: the red and blue teams' colour-blind clothing (vermillion and blue), drawn for 15 and 16
+  [0xd55e00, 0x8f3f00, 0xbf885e], [0x0072b2, 0x004c77, 0xc8956a],
 ];
 
 // Integer tint, byte-exact with the native reader: channel * strength / 255, truncated.

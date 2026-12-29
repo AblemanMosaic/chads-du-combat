@@ -5,12 +5,12 @@
  "arenaBase": 278528,
  "fuel": "150000000",
  "memoryBytes": 6411808,
- "functions": 150,
+ "functions": 153,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "8fac6df3717599cb01191e4037f1e53bafa59e1badf853d1ce4acf0c9970c673",
- "js_bytes": 131815,
+ "js_sha256": "011ca1b477c365483f2d87a75852f6ac4d4e122e2581f36fae7d4caa04c22fc3",
+ "js_bytes": 132545,
  "name": "world-view",
- "wasm_sha256": "8fac6df3717599cb01191e4037f1e53bafa59e1badf853d1ce4acf0c9970c673",
- "hlir_sha256": "e0856846849f3014c93a09bd3674b63b39578de51cf98add736ee57d872a1cd0"
+ "wasm_sha256": "011ca1b477c365483f2d87a75852f6ac4d4e122e2581f36fae7d4caa04c22fc3",
+ "hlir_sha256": "d938480cb13b6c950c19c31d5e0d4a673822db2e27ef2c53caf34fb113e1cf0e"
 }

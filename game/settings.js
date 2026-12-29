@@ -6,11 +6,13 @@ export const MOUSE_RATES = [25, 35, 50, 75, 100, 125, 150, 175, 200, 250, 300];
 export const VOLUME_RATES = [0, 10, 20, 28, 40, 50, 60, 75, 90, 100];
 export const SCOPE_FOVS = [8, 12, 16, 20, 24, 28, 32];
 export const SCOPE_RATES = [25, 50, 75, 100, 125, 150];
+export const VIEW_FOVS = [60, 65, 70, 75, 80, 85, 90];      // r241: the field of view (degrees)
 const KEY = "chads-du-combat.video";
 
 export function defaults() {
   return { fps: 144, camera: 3, mouse_x: 100, mouse_y: 100, invert_x: false, invert_y: false, fullscreen: false,
-           master_volume: 100, music_volume: 28, effects_volume: 100, scope_fov: 24, scope_sensitivity: 100 };
+           master_volume: 100, music_volume: 28, effects_volume: 100, scope_fov: 24, scope_sensitivity: 100,
+           view_fov: 65, colour_blind: false, sound_indicator: false };      // r241: accessibility
 }
 export const nextMouseRate = (v) => MOUSE_RATES.find((r) => r > v) ?? MOUSE_RATES[0];
 export const nextScopeRate = (v) => SCOPE_RATES.find((r) => r > v) ?? SCOPE_RATES[0];
@@ -49,6 +51,9 @@ export function load() {
   if ((v = num("effects_volume")) !== null && v <= 100) s.effects_volume = v;
   if ((v = num("scope_fov")) !== null && SCOPE_FOVS.includes(v)) s.scope_fov = v;
   if ((v = num("scope_sensitivity")) !== null && v >= 1 && v <= 400) s.scope_sensitivity = v;
+  if ((v = num("view_fov")) !== null && VIEW_FOVS.includes(v)) s.view_fov = v;      // r241
+  s.colour_blind = bool("colour_blind", s.colour_blind);
+  s.sound_indicator = bool("sound_indicator", s.sound_indicator);
   return s;
 }
 
@@ -57,7 +62,8 @@ export function save(s) {
     localStorage.setItem(KEY, JSON.stringify({ fps: s.fps, camera: s.camera, mouse: s.mouse_x, mouse_x: s.mouse_x,
       mouse_y: s.mouse_y, invert_x: s.invert_x, invert_y: s.invert_y, fullscreen: s.fullscreen,
       master_volume: s.master_volume, music_volume: s.music_volume, effects_volume: s.effects_volume,
-      scope_fov: s.scope_fov, scope_sensitivity: s.scope_sensitivity }));
+      scope_fov: s.scope_fov, scope_sensitivity: s.scope_sensitivity,
+      view_fov: s.view_fov, colour_blind: s.colour_blind, sound_indicator: s.sound_indicator }));
     return true;
   } catch { return false; }
 }
