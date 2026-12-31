@@ -265,6 +265,7 @@ export class Title {
     else if (what === 8) this.quit();
     else if (what === 10) { if (this.hooks.settings) this.hooks.settings(this.settings, CHANGES[value]); }
     else if (what === 14) this.openProfile(value);
+    else if (what === 16) this.play({ kind: "range" });      // r247
   }
   // r232: the Profile panel: way 0 reads the stored profile (the panel opens), 1 chooses the next
   // open look, 2 the one before, and stores it. A profile that cannot be read or stored never

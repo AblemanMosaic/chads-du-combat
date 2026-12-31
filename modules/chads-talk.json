@@ -1,0 +1,16 @@
+{
+ "inputCap": 1408,
+ "outputCap": 128,
+ "outputBase": 1408,
+ "arenaBase": 1536,
+ "fuel": "40000",
+ "memoryBytes": 1544,
+ "functions": 19,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.r009.candidate",
+ "js_sha256": "1dea9e39c4a48ed8801e80953cd72d6c40dea137b073bbcf2bf2286bb70c71f7",
+ "js_bytes": 13794,
+ "name": "chads-talk",
+ "wasm_sha256": "1dea9e39c4a48ed8801e80953cd72d6c40dea137b073bbcf2bf2286bb70c71f7",
+ "hlir_sha256": "914246a99507654ad3b5fc7f768577cb328173509dfbef4c867ce48deb532ee0"
+}

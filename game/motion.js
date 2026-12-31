@@ -34,6 +34,14 @@ export class Prediction {
     if (out[0] !== 1) throw new Error("world-motion refused the world record");
     this.map = map; this.reset();
   }
+  // r247: how far a ray goes before it meets the world (arena_world_ray_distance), or -1 within `limit`.
+  ray(from, way, limit) {
+    const w = this.words.reset();
+    w.w(12);
+    for (const x of [from[0], from[1], from[2], way[0], way[1], way[2], limit]) w.f(x);
+    const out = this.body.run(w.view8()).output, v = new DataView(out.buffer, out.byteOffset, out.length);
+    return out.length >= 12 && v.getInt32(0, true) === 0 ? v.getFloat64(4, true) : -1;
+  }
   // The tick just made (the match frame) and the jump press its controls carried.
   authority(frame, slot, jumpPress, at) {
     this.pose = frame.slice(POSE + 72 * slot, POSE + 72 * slot + 72);

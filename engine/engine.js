@@ -10,6 +10,7 @@
 import { MosaicInstance, Words } from "./mosaic.js";
 import { AMMO_BYTES, FRAME_BYTES, PLAYERS } from "./world.js";
 import * as seats from "./seats.js";
+import { Range, TARGETS, TARGET_SEATS } from "./range.js";      // r247
 
 const P = 0x100000001b3n, M = (1n << 64n) - 1n;
 export const FNV0 = 0xcbf29ce484222325n;
@@ -150,6 +151,8 @@ export class MatchEngine {
     this.local = 0;
     this.botMask = 0; this.alive = 0;
     if (cfg.watch) { status(this.must(one(82, 0)), "drive 0"); this.bots |= 1; }
+    this.range = null;                       // r247: the practice range: its targets sit in seats 1 to 6
+    if (cfg.range) { for (let seat = 1; seat <= TARGETS; ++seat) status(this.must(one(61, seat)), `target ${seat}`); this.range = new Range(); }
     this.request = -1;
     this.tick = 0;
     this.frame = new Uint8Array(FRAME_BYTES + AMMO_BYTES);   // r239: and the ammo words (_ammo)
@@ -209,6 +212,7 @@ export class MatchEngine {
     this.smokeCount = n;
     this.smoke.set(out.subarray(at, at + 20 * n)); at += 20 * n;
     this.botMask = Number(v.getBigUint64(at, true)); this.alive = Number(v.getBigUint64(at + 8, true)); at += 16;
+    if (this.range) this.botMask |= TARGET_SEATS;      // r247: shown as bots; no bot plays them
     return at;
   }
   isBot(slot) { return ((this.bots >>> slot) & 1) === 1; }
@@ -219,6 +223,10 @@ export class MatchEngine {
   // think, tick and the reads. controls: 64 bytes or null; request: a seat to take over, or -1.
   // Returns the commands it ran (for replays they are re-made from the same inputs).
   step(controls, request = -1) {
+    if (this.range) {                        // r247: the targets, before anything else
+      const r = this.range.before(this.frame), out = this.must(r.bytes), v = new DataView(out.buffer, out.byteOffset, out.length);
+      r.plan.forEach((op, i) => { const s = v.getBigUint64(8 * i, true); if (s) throw new Error(`range command ${op} refused (${s})`); });
+    }
     const w = this.words.reset();
     let k = 0;
     const plan = [];
@@ -258,12 +266,13 @@ export class MatchEngine {
   }
   // State for replay checkpoints: the module's memory and the host's own fields.
   checkpoint() {
-    return { memory: this.match.memoryCopy(), bots: this.bots, local: this.local, request: this.request, tick: this.tick,
+    return { range: this.range && this.range.checkpoint(), memory: this.match.memoryCopy(), bots: this.bots, local: this.local, request: this.request, tick: this.tick,
              botMask: this.botMask, alive: this.alive, frame: this.frame.slice(), smoke: this.smoke.slice(),
              smokeCount: this.smokeCount, hash: this.hash, botsHash: this.botsHash, stream: [this.stream.h, this.stream.runs, this.stream.bytes] };
   }
   restore(c) {
     this.match.memoryRestore(c.memory);
+    if (this.range) this.range.restore(c.range);      // r247
     Object.assign(this, { bots: c.bots, local: c.local, request: c.request, tick: c.tick, botMask: c.botMask, alive: c.alive,
                           hash: c.hash, botsHash: c.botsHash, smokeCount: c.smokeCount });
     this.frame.set(c.frame); this.smoke.set(c.smoke);

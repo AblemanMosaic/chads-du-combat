@@ -18,6 +18,7 @@
 import { MatchEngine } from "./engine.js";
 import { PLAYERS } from "./world.js";
 import * as seats from "./seats.js";
+import { newcomer, returning } from "./talk.js";      // r247
 
 const one = (...words) => { const b = new Uint8Array(8 * words.length), v = new DataView(b.buffer); words.forEach((x, i) => v.setBigUint64(8 * i, BigInt(x), true)); return b; };
 
@@ -55,9 +56,10 @@ export class LanHostEngine extends MatchEngine {
     [this.held[at], this.held[to]] = [this.held[to], this.held[at]];
   }
   // The accept loop: the seat the peer got, or -1 when the match is full.
-  // from: the seat a player kept from the last map had there (r246)
-  join(id, yawOut, from = -1) {
-    const { seat: slot, takeover } = seats.join(this.battle, this.humans(), this.bots, this.battle ? this.bots : 0);
+  // from: the seat a player kept from the last map had there (r246); kept: the seats of players
+  // who dropped and may come back (r247), which a newcomer gets last
+  join(id, yawOut, from = -1, kept = 0) {
+    const { seat: slot, takeover } = seats.join(this.battle, this.humans(), this.bots, this.battle ? this.bots : kept ? newcomer(this.humans(), kept) : 0);
     if (slot === PLAYERS) return -1;
     if (takeover) { this.status(this.must(one(80, slot)), `release ${slot}`); this.bots &= ~(1 << slot); }
     else this.status(this.must(one(61, slot)), `enter ${slot}`);
@@ -76,6 +78,30 @@ export class LanHostEngine extends MatchEngine {
     if (act === 1) { this.status(this.must(one(82, p.seat)), `drive ${p.seat}`); this.bots |= 1 << p.seat; }
     else this.status(this.must(one(62, p.seat)), `leave ${p.seat}`);
     this.read();
+  }
+  // r247: a player who dropped is back (joined again, wherever there was room). old: {seat, round,
+  // numbers [kills, deaths, shots, hits, damage], rounds (won in the series, 8 none), away (ms)}
+  back(id, old) {
+    const p = this.peers.get(id);
+    if (!p) return 0;
+    const f = new DataView(this.frame.buffer, this.frame.byteOffset);
+    const r = returning(this.battle, this.humans(), this.bots, p.seat, old.seat, f.getUint32(4, true), old.round, old.away);
+    if (r.act === 2) {
+      this.status(this.must(one(62, p.seat)), `leave ${p.seat}`);
+      this.status(this.must(one(61, old.seat)), `enter ${old.seat}`);
+      p.seat = old.seat;
+    } else if (r.act === 3) {      // a bot plays the seat they were given, and they take their old body
+      if (!this.isBot(p.seat)) { this.status(this.must(one(82, p.seat)), `drive ${p.seat}`); this.bots |= 1 << p.seat; }
+      p.request = old.seat;
+    }
+    if (r.act === 2) this.read();
+    if (r.numbers || r.rounds) {
+      const g = new DataView(this.frame.buffer, this.frame.byteOffset), s = p.seat;
+      const now = [g.getInt32(64 + 104 * s + 24, true), g.getInt32(64 + 104 * s + 28, true), g.getUint32(4448 + 4 * s, true), g.getUint32(4528 + 4 * s, true), g.getUint32(4608 + 4 * s, true)];
+      this.status(this.must(one(89, s, ...(r.numbers ? old.numbers : now), r.rounds ? old.rounds : 8)), `numbers of ${s}`);
+    }
+    this.read();
+    return r.act;
   }
   setControls(id, controls) { const p = this.peers.get(id); if (p) p.controls = controls; }
   requestSeat(id, seat) { const p = this.peers.get(id); if (p) p.request = seat; }

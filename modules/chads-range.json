@@ -1,0 +1,16 @@
+{
+ "inputCap": 512,
+ "outputCap": 1024,
+ "outputBase": 512,
+ "arenaBase": 1536,
+ "fuel": "40000",
+ "memoryBytes": 1664,
+ "functions": 12,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.r009.candidate",
+ "js_sha256": "df9fdc9de5ec2e523fc5119875b5ce5d888a43be3ce700cdd44ce4adbbbf875c",
+ "js_bytes": 8290,
+ "name": "chads-range",
+ "wasm_sha256": "df9fdc9de5ec2e523fc5119875b5ce5d888a43be3ce700cdd44ce4adbbbf875c",
+ "hlir_sha256": "0993bb1e7e11170e0ecb944c6168d49b7e7db0c1d352afa1f9063a18f38a74cc"
+}

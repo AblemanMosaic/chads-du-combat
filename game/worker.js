@@ -45,7 +45,7 @@ function snapshotMessage(extra = {}) {
   const frame = engine.frame.slice().buffer, smoke = engine.smoke.slice(0, 20 * engine.smokeCount).buffer;
   const peers = engine.peers ? [...engine.peers].map(([id, p]) => [id, p.seat]) : null;
   return [{ type: "snapshot", tick: engine.tick, frame, smoke, smokeCount: engine.smokeCount, bots: engine.botMask,
-            seats: engine.bots, alive: engine.alive, local: engine.local, watching: engine.watching(), peers, rules: engine.rules,
+            seats: engine.bots, alive: engine.alive, local: engine.local, watching: engine.watching(), peers, range: engine.range ? engine.range.now : null, rules: engine.rules,
             hash: engine.hash.toString(16).padStart(16, "0"), stream: engine.stream.hex(),
             replayChecked: replay ? replay.checked : 0, replayDiverged: replay ? replay.diverged : 0, ...extra }, [frame, smoke]];
 }
@@ -73,13 +73,18 @@ function hostPeers(now) {
       // the players of a match that moves to another map (kept) have been let in already
       const why = m.kept ? 0 : admit(STEP.seat, { ...m.facts, signedOnly });
       if (why) { post({ type: "peer-refused", id: m.id, why }); continue; }
-      events.push({ t: tick, j: m.id, ...(m.from >= 0 ? { f: m.from } : {}) });      // r246: f, the seat they had
-      const seat = engine.join(m.id, o, m.from);
+      events.push({ t: tick, j: m.id, ...(m.from >= 0 ? { f: m.from } : {}), ...(m.keep ? { k: m.keep } : {}) });      // r246: f, the seat they had; r247: k, the seats kept
+      const seat = engine.join(m.id, o, m.from, m.keep);
       if (seat < 0) { post({ type: "peer-full", id: m.id }); continue; }
       const last = new Uint8Array(64), v = new DataView(last.buffer);
       v.setFloat64(8, o.yaw, true); v.setInt32(40, -1, true); v.setInt32(56, -1, true);
       peerLinks.set(m.id, { deadline: now, last, lastRecorded: null, seatPress: m.press || 0, travelPress: 0 });
       post({ type: "peer-seat", id: m.id, seat });
+    } else if (m.back) {                     // r247: a player who dropped is here again
+      if (!peerLinks.has(m.id)) continue;
+      events.push({ t: tick, b: m.id, o: m.back });
+      const act = engine.back(m.id, m.back);
+      post({ type: "peer-back", id: m.id, act, seat: engine.seatOf(m.id) });
     } else if (m.drop) {
       if (!peerLinks.has(m.id)) continue;
       peerLinks.delete(m.id);
@@ -133,7 +138,8 @@ function applyRecorded(e, ev, state) {
   let r = -1;
   while (state.index < ev.length && ev[state.index].t === e.tick) {
     const x = ev[state.index++];
-    if (x.j !== undefined) e.join(x.j, null, x.f);
+    if (x.j !== undefined) e.join(x.j, null, x.f, x.k);
+    else if (x.b !== undefined) e.back(x.b, x.o);      // r247
     else if (x.d !== undefined) e.drop(x.d);
     else if (x.p !== undefined) { if (x.c) e.setControls(x.p, x.c); else e.requestSeat(x.p, x.r); }
     else if (x.c) state.held = x.c; else r = x.r;
@@ -396,8 +402,10 @@ onmessage = async (e) => {
       if (m.controls) latest = new Uint8Array(m.controls);
       if (m.request >= 0) request = m.request;
     } else if (m.type === "peer-join") {
-      if (mode === "live" && engine && engine.peers) peerQueue.push({ join: true, id: m.id, facts: m.facts });
+      if (mode === "live" && engine && engine.peers) peerQueue.push({ join: true, id: m.id, facts: m.facts, keep: m.keep, kept: m.known });
       else post({ type: "peer-full", id: m.id });
+    } else if (m.type === "peer-back") {      // r247
+      if (mode === "live" && engine && engine.peers) peerQueue.push({ back: m.old, id: m.id });
     } else if (m.type === "admission") {
       signedOnly = !!m.signed;               // r245
     } else if (m.type === "peer-line") {

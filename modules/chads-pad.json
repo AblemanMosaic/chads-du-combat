@@ -8,9 +8,9 @@
  "functions": 21,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "97869b9b5b111436d7a26ac5c318c20b0d4bf43e84f075756db3c236cf08b6b2",
- "js_bytes": 8496,
+ "js_sha256": "f1325b28314c41b6bc3018539d819b57a3cec2fb7f48aa20d7ea626894f93b3e",
+ "js_bytes": 8598,
  "name": "chads-pad",
- "wasm_sha256": "97869b9b5b111436d7a26ac5c318c20b0d4bf43e84f075756db3c236cf08b6b2",
- "hlir_sha256": "482031f9edd09f43efe75561d04e1d11d253b762d33f07292277615db4be8eb3"
+ "wasm_sha256": "f1325b28314c41b6bc3018539d819b57a3cec2fb7f48aa20d7ea626894f93b3e",
+ "hlir_sha256": "7d345fa74387d6e19524ed56c2b4975e84af024c9c38aecbf6867aac85a999cc"
 }

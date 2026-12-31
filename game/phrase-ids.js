@@ -224,4 +224,11 @@ export const P = {
   friend_name_of: 221,
   friend_unnamed: 222,
   friend_not_kept: 223,
+  seat_kept: 224,
+  came_back: 225,
+  host_silent: 226,
+  host_again: 227,
+  host_kept: 228,
+  range_label: 229,
+  range_help: 230,
 };

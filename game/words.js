@@ -171,3 +171,10 @@ export function drawTimeline(hud, played, total, starts) {
   }
   return ok;
 }
+// r247: quick messages: the list's lit word (0 closed), what was said [seat, word, age ms] (at most
+// 4) and the markers [x, y, word, metres, opacity] (at most 6), as chads-talk places them.
+export const drawTalk = (hud, list, teams, bots, own, said, marks) =>
+  draw(hud, 13, [list, teams ? 1 : 0, bots >>> 0, own, said.length, marks.length, 0, ...said.flat(), ...marks.flat()].map((x) => BigInt(x)));
+// r247: the practice range: {state, down, accuracy, left, bestDown, bestAccuracy, fresh}, the weapon held
+export const drawRange = (hud, r, weapon) =>
+  draw(hud, 14, [r.state, r.down, r.accuracy, r.left, r.bestDown, r.bestAccuracy, weapon, r.fresh ? 1 : 0].map((x) => BigInt(x)));

@@ -21,7 +21,7 @@ import { controlBytes } from "../engine/engine.js";
 import { worldRecords, hudMap, wireSnapshot, seriesOf, MAP_KEYS, MAP_TITLES, WIRE_BYTES, PLAYERS } from "../engine/world.js";
 import { ReplayScan, snapOf, lround } from "./stats.js";
 import * as voting from "../engine/vote.js";      // r243
-import { drawSeries, drawVote, drawFeedback, ownAccuracy, drawEnd, drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner as drawWatchingWords, drawNoHighlights, drawFlagCall, drawPanel, drawTimeline, seatName } from "./words.js";
+import { drawRange, drawSeries, drawVote, drawFeedback, ownAccuracy, drawEnd, drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner as drawWatchingWords, drawNoHighlights, drawFlagCall, drawPanel, drawTimeline, seatName } from "./words.js";
 import { KillCam, statsRows } from "./killcam.js";
 import * as keys from "./keys.js";
 import * as director from "./director.js";   // r234: the watch camera's director
@@ -38,7 +38,10 @@ import { Invite, Joiner, WindowsLink, windowsAddress, windowsWatchAddress, forwa
 import { LanScreens } from "./lanui.js";
 import * as signed from "./signed.js";     // r245: signed invites
 import { canonical, delta, undelta, frame as wireFrame, frames as wireFrames, snapshotOf, controlPacket, pack,
-         FRAME_SNAPSHOT, FRAME_NOTICE, FRAME_MAP, MAX_MESSAGE } from "../engine/wire.js";
+         FRAME_SNAPSHOT, FRAME_NOTICE, FRAME_MAP, FRAME_TALK, MAX_MESSAGE } from "../engine/wire.js";
+import * as talk from "../engine/talk.js";      // r247: messages, pings, coming back after a drop
+import { Calls, Greeting } from "./calls.js";
+import * as range from "../engine/range.js";      // r247: the practice range
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("view"), titleCanvas = $("title"), statusLine = $("status");
@@ -259,10 +262,11 @@ function onWorker(e) {
   else if (m.type === "replay-end") { S.replayEnd = true; checkReplayEnd(); }
   else if (m.type === "tiles-digest") S.tilesInfo.builtSha256 = m.sha256;
   else if (m.type === "vote") { if (S.vote) { S.vote.peers.set(m.id, m.choice); votePrime(); } }      // r243
-  else if (m.type === "peer-seat") hostPeerSeat(m.id, m.seat);
+  else if (m.type === "peer-seat" || m.type === "peer-back") hostPeerSeat(m.id, m.seat);
   else if (m.type === "peer-full") hostPeerRefuse(m.id, say(P.the_match_is_full));
   else if (m.type === "peer-refused") hostPeerRefuse(m.id, signed.whyText(m.why));      // r245
-  else if (m.type === "peer-timeout" || m.type === "peer-bad") hostPeerEnd(m.id, m.type === "peer-bad" ? say(P.sent_a_bad_control_line) : say(P.timed_out));
+  else if (m.type === "peer-timeout") hostPeerQuiet(m.id);      // r247
+  else if (m.type === "peer-bad") hostPeerEnd(m.id, m.type === "peer-bad" ? say(P.sent_a_bad_control_line) : say(P.timed_out));
 }
 
 // --- settings (chads_video::Settings in localStorage), applied at once ------------------------
@@ -290,7 +294,7 @@ function onSnapshot(m) {
   const frameBytes = m.wire ? null : new Uint8Array(m.frame), smoke = m.wire ? null : new Uint8Array(m.smoke);
   const wire = m.wire || wireSnapshot(frameBytes, smoke, m.smokeCount, m.bots, m.local, undefined, m.rules);
   if (!wire) return;
-  if (m.peers && S.lan && frameBytes) hostSend(m, frameBytes, smoke);
+  if (m.peers && S.lan && frameBytes) { S.lan.frame = frameBytes; S.lan.wire = wire; hostSend(m, frameBytes, smoke); hostKeep(wire); }      // r247
   if (m.tickMs !== undefined) { S.tickMs.push(m.tickMs); if (S.tickMs.length > 300) S.tickMs.shift(); }
   const live = S.mode !== "replay";
   const now = performance.now();
@@ -306,14 +310,15 @@ function onSnapshot(m) {
   const own = m.local;
   const ownBot = ((m.bots >>> own) & 1) === 1;
   const watcher = watcherPage();                 // r232: own is then the seat the host coded for, not this page's
-  voteObserve(w, live && !watcher, m);           // r243
+  voteObserve(w, live && !watcher && !m.range, m);           // r243
+  if (m.range) rangeObserve(m.range, live && !m.started);      // r247
   if (live) {
     // r201: the stream's numbers and its last 5 s (the kill cam and the match stats).
     const t = m.tick / 30, snap = snapOf(wire);
     const added = scan.add(t, snap);
     killcam.observe(wire.slice(0), snap, t, added, scan.tracker, watcher);
     feedObserve(w, added, now);                                       // r240: the status feed
-    if (!watcher) progress.observe(wire, snap, t, scan.tracker);     // r232: the player's own progress
+    if (!watcher && !m.range) progress.observe(wire, snap, t, scan.tracker);     // r232: the player's own progress
     // r235: the round's holds and awards (chads-director's command 3), kept as they were at a win
     const round = w.getUint32(8, true), won = w.getInt32(16, true) >= 0;
     if (!S.holds || round !== S.holdRound) { S.holds = director.holdMemory(); S.holdRound = round; S.awardsWon = null; }
@@ -392,7 +397,7 @@ function onSnapshot(m) {
         // module, after the call's sound); a medal counts in the profile.  r237: 11 an
         // Elimination fight won (b: the team)
         S.flagCall = [list[at + 1], list[at + 4]]; S.flagCallUntil = performance.now() / 1000 + 3;
-        if (list[at + 1] === 10 && !watching && live) profileMedal(list[at + 4]);
+        if (list[at + 1] === 10 && !watching && live && !m.range) profileMedal(list[at + 4]);
       } else if (list[at] === 2 && list[at + 1] === 12) { S.hitAt = now; S.hitKind = list[at + 4] ? 1 : 0; }   // r240: a hit, a kill
       else if (list[at] === 2 && list[at + 1] === 13) {                // r240: harm, and where from
         if (list[at + 4] < 16) { S.hurt.push([list[at + 4], now]); if (S.hurt.length > 4) S.hurt.shift(); }
@@ -405,6 +410,19 @@ function onSnapshot(m) {
   }
   if (m.started) { S.watchCam.ready = false; S.metrics.setupMs = Math.round(m.setupMs); }
   if (m.seeked) { S.replayEnd = false; S.metrics.lastSeekMs = Math.round(m.seekMs); statusLine.textContent = S.helpText; }
+}
+// r247: the practice range: the run going on, and the best one this browser kept
+const RANGE_KEY = "chads.range.v1";
+const keptRun = () => { try { return Number(localStorage.getItem(RANGE_KEY)) || 0; } catch { return 0; } };
+function rangeObserve(now, live) {
+  const before = S.range;
+  const b = !before || !before.best ? range.best(keptRun(), 0, 0) : before.best;
+  S.range = { ...now, best: b, fresh: !!before && before.fresh && now.state === 2 };
+  if (!live || !before || now.runs !== before.runs + 1) return;
+  const r = range.best(b.kept, now.down, Math.min(101, now.accuracy));
+  S.range.best = r; S.range.fresh = r.fresh;
+  if (r.fresh) try { localStorage.setItem(RANGE_KEY, String(r.kept)); } catch { /* not kept */ }
+  if (sound.cues && sound.ctx) sound.run(sound.cues.play(r.fresh ? 12 : 11));
 }
 // r243: voting for the next map. From a win until the next round begins every player may choose one
 // of the maps the module chads-vote offers; the host's page counts and moves the match.
@@ -472,7 +490,7 @@ function enterMap(map) {
   S.map = map; S.mapHud = hudMap(records[map]);
   view.load(map, records[map]); prediction.load(map, records[map]); prediction.reset();
   if (S.mode === "client") S.label = say(P.lan_joined, customMatch({ map }) ? S.custom.name : MAP_TITLES[map]);
-  S.current = S.prior = null; S.watchCam.ready = false; S.talkOpen = -1; S.talkLine = null;
+  S.current = S.prior = null; S.watchCam.ready = false; S.talkOpen = -1; S.talkLine = null; calls.reset();
   killcam = new KillCam(); S.killcam = killcam;
 }
 // r240: the status feed's lines: each new kill of the round (killer, victim, weapon slot), the
@@ -654,6 +672,7 @@ function drawFrame(now) {
   const look = watchView || S.mode === "replay" || watcherPage() ? 0 : S.look;
   const composed = view.compose(rendered, yaw, pitch, scope, flying ? 5 : S.cameraIndex, W, H, look | (S.settings.view_fov << 8));   // r241: the field of view
   if (composed.status) { statusLine.textContent = say(P.view_refused, composed.status); return; }
+  S.sight = { eye: composed.frame.eye, matrix: composed.frame.commands[0].matrix, yaw, pitch };      // r247: where a ping looks, and its marker
   const fx = fxSprites(rendered, composed.frame.eye, yaw, pitch, delay, rows) || { count: 0, alphaCount: 0 };
   hud.watchMode = killcam.active ? 3 : !live ? 2 : S.watching ? (watcherPage() || S.elimOut ? WATCHER_HUD_MODE : 1) : 0;
   const aligned = Math.abs(remainder(cam.heading - cam.yaw, TAU)) < .025 && Math.abs(cam.aimPitch - cam.pitch) < .025;
@@ -710,6 +729,8 @@ function overlay(wire, live) {
                                          + (auto === 1 ? say(P.auto_camera) : auto === 2 ? say(P.v_for_auto_camera) : ""));
     else drawWatchingBanner(hud, seat, mode, chosen.a === 1, auto);
   } else if (!S.paused && performance.now() / 1000 < S.flagCallUntil) drawFlagCall(hud, S.flagCall[0], S.flagCall[1]);
+  const lost = S.paused ? "" : hostSilence();      // r247: a joined player whose host is silent
+  if (lost) drawGoalText(hud, lost);
   // r240: the hit marker, the damage marks and the status feed (chads-match-text op 10)
   if (live && !S.paused && !killcam.active && !killcam.statsOpen) {      // none under the stats panel
     const at = performance.now(), mode = dv.getUint32(52, true), bots = dv.getUint32(10224, true);
@@ -719,6 +740,12 @@ function overlay(wire, live) {
                  S.feed.filter((l) => at - l[4] < 5000).map((l) => [l[0], l[1], l[2], l[3], at - l[4]]),
                  S.settings.sound_indicator ? S.sounds.filter((s) => at - s[2] < 700).map((s) => [s[0], s[1], at - s[2]]) : []);
   }
+  // r247: quick messages: the list, what was said and the markers
+  if (!S.paused && !killcam.statsOpen)
+    calls.draw(hud, performance.now(), { teams: dv.getUint32(52, true) === 1, bots: dv.getUint32(10224, true), own: S.ownSlot,
+                                         matrix: killcam.active || !S.sight ? null : S.sight.matrix, eye: S.sight && S.sight.eye, allowed: mayCall() });
+  if (S.range && !S.paused && !killcam.statsOpen)
+    drawRange(hud, { ...S.range, bestDown: S.range.best.down, bestAccuracy: S.range.best.accuracy }, Math.max(0, Math.min(6, live ? control.weapon : player(wire, 0).weapon)));
   // Talk: E beside a contact (the Market Annex's or Town's people).
   const map = dv.getUint32(0, true), slot = dv.getUint32(4, true);
   const self = player(wire, slot < 4 ? slot : 0);
@@ -874,6 +901,11 @@ async function play(o) {
   const seed = params.get("seed") ? Number(params.get("seed")) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0];
   // Native: Local practice listens on 127.0.0.1 only; Host Game (Multiplayer) and Host Bot Battle
   // listen on the LAN, so here they are LAN hosts (cfg.lan) that players may join by invite.
+  if (o.kind === "range") {                  // r247: always on its own map as shipped
+    const r = range.place();
+    await startMatch({ map: r.map, mode: r.mode, enemies: 0, seed, skill: 0, bots: 0, watch: 0, practice: 1, range: 1, kind: "range" });
+    return;
+  }
   const cfg = o.kind === "practice" || o.kind === "host"
     ? { map: o.map, mode: modeOf(o, false), enemies: o.enemies ? 1 : 0, seed, skill: 0, bots: 0, watch: 0, practice: 1, kind: o.kind, ...(o.kind === "host" ? { lan: 1 } : {}) }
     : { map: o.map, mode: modeOf(o, true), enemies: 1, seed, skill: o.skill, bots: o.bots, watch: o.watch ? 1 : 0, kind: "battle", lan: 1 };
@@ -903,7 +935,8 @@ async function prepareMap(m) {
 
 async function startMatch(cfg) {
   if (S.phase === "playing") await quitMatch(true);
-  wearMap(S.ownMap);                         // r244: not the map of a replay or a joined game before this
+  wearMap(cfg.range ? null : S.ownMap);      // r247: the range is on the shipped map
+                                             // r244: not the map of a replay or a joined game before this
   await startSound();
   await prepareMap(cfg.map);
   await begin(cfg, "live");
@@ -921,14 +954,14 @@ function resetMatch(cfg, kind) {
   S.mode = kind === "replay" ? "replay" : kind === "client" ? "client" : cfg.watch ? "battle" : "arena";
   const mapTitle = customMatch(cfg) ? S.custom.name : MAP_TITLES[cfg.map];      // r242
   S.label = kind === "replay" ? say(P.replay) : kind === "client" ? say(P.lan_joined, mapTitle)
-    : say(cfg.lan ? P.lan_host_label : P.browser_label, mapTitle, cfg.skill === 1 ? say(P.easy_bots) : cfg.skill === 2 ? say(P.hard_bots) : "");
+    : cfg.range ? say(P.range_label, mapTitle) : say(cfg.lan ? P.lan_host_label : P.browser_label, mapTitle, cfg.skill === 1 ? say(P.easy_bots) : cfg.skill === 2 ? say(P.hard_bots) : "");
   S.events = []; S.hashes = []; S.current = S.prior = null; S.watchSeat = -1; S.seatRequest = -1; S.takePending = false;
   S.director = true; S.directorCutAt = 0; S.directorRanAt = -1; S.directorMemory = director.memory();
   S.fly.on = false; S.fly.held.clear();      // r235
   S.holds = null; S.holdRound = -1; S.holdTick = -1; S.awards = S.awardsWon = null;      // r235
   S.verified = null; S.verifiedChecks = 0; S.replayEnd = false; S.speedStep = 0; S.speed = 1; S.replayPaused = false; S.dryPress = 0xffffffff;
   S.highlightPlaying = -1; S.highlightNoticeUntil = -1; S.replayScan = null; S.flagCallUntil = -1; S.paused = false; S.rightAim = S.leftDown = false;
-  S.travelPending = false; S.travelTo = -1; S.travelPress = 0; S.talkOpen = -1; S.talkLine = null; S.vote = null;
+  S.travelPending = false; S.travelTo = -1; S.travelPress = 0; S.talkOpen = -1; S.talkLine = null; S.vote = null; S.sight = null; S.range = null; calls.reset();
   scan = new ReplayScan(); killcam = new KillCam(); S.killcam = killcam; prediction.reset();
   S.settings = video.load(); applySettings("all");      // a game starts from the saved settings
   control = new Control(inputModuleCompiled, modules["arena-input"].meta, 0);
@@ -936,7 +969,7 @@ function resetMatch(cfg, kind) {
 }
 async function begin(cfg, kind, replay) {
   resetMatch(cfg, kind);
-  S.lan = cfg.lan && kind !== "replay" ? { peers: new Map(), invite: null, names: 0, watchers: new Watchers(), signed: false, removed: new Set() } : null;   // r232: watchers
+  S.lan = cfg.lan && kind !== "replay" ? { peers: new Map(), invite: null, names: 0, watchers: new Watchers(), signed: false, removed: new Set(), tag: talk.newTicket(), kept: [], frame: null } : null;   // r232: watchers
   const started = waitFor("snapshot");
   if (kind === "replay" && cfg.joined) {
     // A joined player's replay: the frames they received (worker: frames-replay).
@@ -956,7 +989,7 @@ async function begin(cfg, kind, replay) {
   if (kind === "replay" && !replay.scan && S.replayScan) saveReplay({ ...replay, scan: S.replayScan }).catch(() => {});
   enterPlay(kind === "replay" ? say(P.replay_player_space_pause_speed)
     : cfg.watch ? say(P.bot_battle_change_bot_space)
-    : say(P.click_the_view_to_aim));
+    : cfg.range ? say(P.range_help) : say(P.click_the_view_to_aim));
   if (kind !== "replay") S.autosave = setInterval(() => persist(false), 5000);
 }
 function enterPlay(help) {
@@ -1087,11 +1120,130 @@ function hostWatcherSay(text) {
 function sendMap(link) {
   if (S.custom) for (const piece of mapPieces(S.custom.file)) link.send(wireFrame(FRAME_MAP, piece));
 }
+// --- r247: quick messages and pings (the Mosaic module chads-talk) -----------------------------
+const calls = new Calls();
+const teamsNow = () => !!S.current && new DataView(S.current).getUint32(52, true) === 1;
+// Messages go between people: on a host with a link, or to a host that knows them; not while watching
+// by a watch link, in a replay, under the menu, or once the round is won (the digits are votes then).
+function mayCall() {
+  if (S.phase !== "playing" || S.paused || !S.current || S.mode === "replay" || watcherPage() || S.vote) return false;
+  if (new DataView(S.current).getInt32(16, true) >= 0) return false;
+  return S.mode === "client" ? !!S.client && S.client.greet.welcomed && !S.client.lost : !!S.lan && S.lan.peers.size > 0;
+}
+function callKey(code, first) {
+  const vk = CODE_VK[code];
+  if (vk === undefined || boundKey(code) !== vk) return false;      // a key bound to an action stays that action
+  return calls.key(vk, first, mayCall(), teamsNow(), performance.now(), sendCall);
+}
+// Where the view looks: along the camera's own ray to the world (world-motion's geometry), at most 300 m.
+function lookedAt() {
+  const s = S.sight;
+  if (!s) return null;
+  const { way } = talk.look(s.eye, s.yaw, s.pitch, 0);
+  const far = prediction.ray(s.eye, way, 300);
+  return talk.look(s.eye, s.yaw, s.pitch, far < 0 ? 300 : Math.max(0, far - 0.05)).place;
+}
+function standing() {
+  const p = 64 + 128 * S.ownSlot, w = new DataView(S.current);
+  if (!w.getUint32(p, true) || S.watching) return null;
+  return [48, 88, 56].map((k) => Math.round(100 * w.getFloat64(p + k, true)));
+}
+function sendCall(word) {
+  const now = performance.now(), place = word < 2 ? lookedAt() : word < 4 ? standing() : null;
+  if (S.mode === "client") { if (S.client) S.client.greet.say(word, place, now); return; }
+  hostCall(null, word, place, now);
+}
+function heard(m) {
+  calls.receive(m, performance.now());
+  if (sound.cues && sound.ctx) sound.run(sound.cues.play(11));
+}
+// The host carries a message: may this player send one now, who hears it, and to each of them.
+function hostCall(peer, word, place, now) {
+  const lan = S.lan, wire = lan && lan.wire;
+  if (!wire) return;
+  const w = new DataView(wire), hand = peer ? peer.hand : calls.hand, seat = peer ? peer.seat : S.ownSlot;
+  if (seat < 0 || w.getInt32(16, true) >= 0 || !talk.pace(hand, now)) return;
+  let people = 1 << S.ownSlot;
+  for (const p of lan.peers.values()) if (p.seat >= 0 && !p.away) people |= 1 << p.seat;
+  const out = talk.hears(w.getUint32(52, true) === 1, people >>> 0, { seat, word, place });
+  if (!out) return;
+  const bytes = talk.pack(out.message);
+  if ((out.seats >>> S.ownSlot) & 1) heard(out.message);
+  for (const p of lan.peers.values())
+    if (p.greeted && !p.away && p.seat >= 0 && p.seat !== S.ownSlot && (out.seats >>> p.seat) & 1) p.link.send(wireFrame(FRAME_TALK, bytes));
+}
 function hostPeerSeat(id, seat) {
   const peer = S.lan && S.lan.peers.get(id);
-  if (!peer) return;
+  if (!peer || peer.away) return;
   peer.seat = seat; peer.state = say(P.seat, seat + 1);
   if (lanScreens.mode === "host") lanScreens.refresh();
+}
+// --- r247: coming back after a drop --------------------------------------------------------------
+// Each player holds a ticket the host gave them. When one drops, the host keeps the ticket with
+// the seat, the round and the numbers they left with (ten minutes); who shows it gets them back.
+const KEPT_MS = 600000, AWAY_MS = 30000;
+const keyOf = (peer) => (peer.who ? peer.who.key : null);
+function keepPlayer(peer) {
+  const f = S.lan.frame, s = peer.seat;
+  if (!f || s < 0 || peer.gone) return;
+  peer.gone = true;
+  const v = new DataView(f.buffer, f.byteOffset, f.byteLength), tally = S.lan.wire ? seriesOf(new DataView(S.lan.wire)) : 0n;
+  if (!v.getUint32(64 + 104 * s, true)) return;
+  S.lan.kept.unshift({ ticket: peer.ticket, key: keyOf(peer), at: performance.now(), seat: s, round: v.getUint32(4, true),
+    numbers: [v.getInt32(64 + 104 * s + 24, true), v.getInt32(64 + 104 * s + 28, true), v.getUint32(4448 + 4 * s, true), v.getUint32(4528 + 4 * s, true), v.getUint32(4608 + 4 * s, true)],
+    rounds: tally && !teamsNow() ? Number((tally >> BigInt(3 * s)) & 7n) : 8 });
+  if (S.lan.kept.length > 20) S.lan.kept.pop();
+}
+// A series that is won takes its rounds with it.
+function hostKeep(wire) {
+  if (!S.lan.kept.length) return;
+  const now = performance.now();
+  S.lan.kept = S.lan.kept.filter((k) => now - k.at < KEPT_MS);
+  if ((seriesOf(new DataView(wire)) >> 62n) & 1n) for (const k of S.lan.kept) k.rounds = 8;
+}
+const keptSeats = () => S.lan.kept.reduce((mask, k) => mask | 1 << k.seat, 0) >>> 0;
+function giveBack(id, peer, at) {
+  const k = S.lan.kept.splice(at, 1)[0];
+  peer.ticket = k.ticket;
+  worker.postMessage({ type: "peer-back", id, old: { seat: k.seat, round: k.round, numbers: k.numbers, rounds: k.rounds, away: Math.floor(performance.now() - k.at) } });
+  if (lanScreens.mode === "host") lanScreens.status(say(P.came_back, peer.name));
+}
+// What a player's line carries besides the controls: a greeting (answered with this match's name
+// and the player's ticket), the ticket of a player who dropped, a message.
+function hostHears(id, peer, line) {
+  const now = performance.now();
+  peer.spoke = now;
+  if (peer.away) {                           // the same link speaks again: joined again, as they were
+    peer.away = 0; peer.gone = false; peer.seat = -1;
+    worker.postMessage({ type: "peer-join", id, known: true, keep: keptSeats() });
+    const at = S.lan.kept.findIndex((k) => k.ticket === peer.ticket);
+    if (at >= 0) giveBack(id, peer, at);
+    if (lanScreens.mode === "host") lanScreens.refresh();
+  }
+  const more = talk.moreOf(line);
+  if (!more) return;
+  let answer = !peer.greeted;
+  peer.greeted = true;
+  if (more.ticket && talk.hexOf(more.ticket) !== talk.hexOf(peer.ticket) && peer.shown !== talk.hexOf(more.ticket)) {
+    peer.shown = talk.hexOf(more.ticket); answer = true;
+    // their old link may not have been missed yet: a silent one ends now, and they are kept from it
+    for (const [other, p] of S.lan.peers) if (other !== id && talk.hexOf(p.ticket) === peer.shown && keyOf(p) === keyOf(peer) && talk.linkLost(now - p.spoke)) p.link.end();
+    const at = talk.ticketOf(more.ticket, S.lan.kept.map((k) => k.ticket));
+    if (at >= 0 && S.lan.kept[at].key === keyOf(peer)) giveBack(id, peer, at);
+  }
+  if (answer) peer.link.send(wireFrame(FRAME_TALK, talk.welcome(S.lan.tag, peer.ticket)));
+  if (more.word < talk.WORDS && more.press > peer.press) { peer.press = more.press; hostCall(peer, more.word, more.place, now); }
+}
+// Eight seconds of silence: the match goes on without them, but the link stays for thirty more.
+function hostPeerQuiet(id) {
+  const peer = S.lan && S.lan.peers.get(id);
+  if (!peer) return;
+  if (!peer.link.open) { hostPeerEnd(id, say(P.timed_out)); return; }
+  keepPlayer(peer);
+  const since = peer.away = performance.now();
+  peer.state = say(P.seat_kept);
+  setTimeout(() => { if (peer.away === since && S.lan && S.lan.peers.get(id) === peer) hostPeerEnd(id, say(P.timed_out)); }, AWAY_MS);
+  if (lanScreens.mode === "host") { lanScreens.refresh(); lanScreens.status(say(P.left, peer.name, say(P.seat_kept))); }
 }
 function hostPeerRefuse(id, error) {           // native: a notice frame, then the link closes
   const peer = S.lan && S.lan.peers.get(id);
@@ -1126,11 +1278,12 @@ function hostAttach(invite) {
     if (why) { link.end(); if (lanScreens.mode === "host") lanScreens.reinvite().then(() => lanScreens.status(signed.whyText(why))); return; }
     // r232: a watcher is no peer: the worker (the match) hears of no join, line or drop of theirs.
     if (invite.watch) { watcher = true; hostWatcherOpen(id, link, invite.who || null); return; }
-    const peer = { id, link, seat: -1, sent: null, seq: 0, held: 0, log: [], name: say(P.player, ++S.lan.names), state: "joining", lines: 0, who: invite.who || null };
+    const peer = { id, link, seat: -1, sent: null, seq: 0, held: 0, log: [], name: say(P.player, ++S.lan.names), state: "joining", lines: 0, who: invite.who || null,
+      ticket: talk.newTicket(), greeted: false, shown: "", press: 0, hand: talk.freshHand(), away: 0, gone: false, spoke: 0 };      // r247
     if (peer.who) peer.name += " " + (peer.who.friend || peer.who.name);
     sendMap(link);
     S.lan.peers.set(id, peer);
-    worker.postMessage({ type: "peer-join", id, facts: invite.facts });
+    worker.postMessage({ type: "peer-join", id, facts: invite.facts, keep: keptSeats() });
     if (lanScreens.mode === "host") { lanScreens.refresh(); lanScreens.status(say(P.connected, peer.name, link.kind === "same-device" ? say(P.same_device_link) : "")); lanScreens.reinvite(); }
   };
   let pending = "";
@@ -1145,7 +1298,7 @@ function hostAttach(invite) {
       const line = pending.slice(0, at); pending = pending.slice(at + 1);
       if (line.length > MAX_MESSAGE) { link.end(); return; }
       const peer = S.lan && S.lan.peers.get(id);
-      if (peer) ++peer.lines;
+      if (peer) { ++peer.lines; hostHears(id, peer, line); }
       worker.postMessage({ type: "peer-line", id, line });
     }
   };
@@ -1164,6 +1317,7 @@ function hostAttach(invite) {
       }
       return;
     }
+    keepPlayer(peer);                        // r247
     S.lan.peers.delete(id);
     worker.postMessage({ type: "peer-drop", id });
     if (lanScreens.mode === "host") { lanScreens.refresh(); lanScreens.status(say(P.left_a_bot_plays_on, peer.name)); }
@@ -1269,8 +1423,8 @@ function openJoin(prefill = "") {
       if (windows) {                    // a Windows host through its r207 bridge
         const link = new WindowsLink(windows);
         joiner = { link, cancel: () => link.end() };
-        clientAttach(link, status, watching);
-        link.onclose = () => clientLost(S.pendingClient || S.client || { ended: true },
+        clientAttach(link, status, watching, windows);
+        link.onclose = () => clientDropped(S.pendingClient || S.client || { ended: true }, link,
           link.failed && !link.received ? say(P.no_windows_host_answered_at, windows) : say(P.the_connection_to_the_host));
         status(say(P.connecting_to_the_windows_host, windows));
         return null;
@@ -1319,9 +1473,11 @@ function openedByLink() {
 openedByLink();
 window.addEventListener("hashchange", openedByLink);
 // r232: watch: the link came from a watch link; the record carries it as c.watch (S.client.watch).
-function clientAttach(link, status, watch = false) {
+// r247: url: a Windows host's address: a lost connection to it is tried again (clientDropped).
+function clientAttach(link, status, watch = false, url = "") {
   const c = { link, base: null, seq: 0, rx: new Uint8Array(0), firstAt: 0, lastAt: 0, frames: [], header: null, travelPress: 0,
-              lastSent: 0, log: [], started: false, bytes: 0, ended: false, heartbeat: 0, watch: !!watch };
+              lastSent: 0, log: [], started: false, bytes: 0, ended: false, heartbeat: 0, watch: !!watch,
+              url, greet: new Greeting(), heard: performance.now(), lost: null };
   S.pendingClient = c;
   link.onopen = () => {
     status && status(say(P.connected_waiting_for_the_host, link.kind === "same-device" ? say(P.same_device_link) : ""));
@@ -1329,7 +1485,43 @@ function clientAttach(link, status, watch = false) {
     clientSend(null, performance.now(), c);
   };
   link.onmessage = (data) => clientReceive(c, data);
-  link.onclose = () => clientLost(c, say(P.the_connection_to_the_host));
+  link.onclose = () => clientDropped(c, link, say(P.the_connection_to_the_host));
+}
+// r247: a connection that ended without a word from the host. A Windows host's address is tried again
+// (when and how long: chads-talk's command 11); another link needs a new invite, and the page
+// says that the seat is kept.
+function clientDropped(c, link, message) {
+  if (c.ended || c.link !== link) return;
+  if (c.url && S.client === c && S.phase === "playing") {
+    if (!c.lost) c.lost = { tries: 0, refusals: 0, last: 0 };
+    return;
+  }
+  clientLost(c, S.client === c && !c.watch && c.greet.welcomed ? say(P.host_kept) : message);
+}
+setInterval(() => {
+  const c = S.client, now = performance.now();
+  if (!c || c.ended || !c.url || S.phase !== "playing") return;
+  if (!c.lost) { if (now - c.heard > 5000) c.link.end(); return; }      // as the Windows client: 5 s without a snapshot
+  const act = talk.reconnect(now - c.heard, c.lost.tries, c.lost.refusals, now - c.lost.last);
+  if (act === 2) { clientLost(c, c.lost.why || say(P.the_connection_to_the_host)); return; }
+  if (act !== 1) return;
+  ++c.lost.tries; c.lost.last = now;
+  const old = c.link;
+  let link;
+  try { link = new WindowsLink(c.url); } catch { return; }
+  c.link = link; c.base = null; c.rx = new Uint8Array(0); c.arrival = null; c.greet.again(); c.lastSent = 0;
+  old.onclose = old.onmessage = old.onopen = null; old.end();
+  link.onopen = () => clientSend(null, performance.now(), c);
+  link.onmessage = (data) => { if (c.link === link) clientReceive(c, data); };
+  link.onclose = () => clientDropped(c, link, say(P.the_connection_to_the_host));
+}, 200);
+// The banner while the host is silent, or "".
+function hostSilence() {
+  const c = S.mode === "client" ? S.client : null;
+  if (!c || c.ended) return "";
+  const quiet = performance.now() - c.heard;
+  if (!c.lost && quiet < 1500) return "";
+  return say(c.lost ? P.host_again : P.host_silent, Math.floor(quiet / 1000));
 }
 function clientReceive(c, data) {
   if (c.ended || typeof data === "string") return;
@@ -1344,11 +1536,18 @@ function clientReceive(c, data) {
     if (f.kind === FRAME_NOTICE) {
       let error = say(P.the_host_refused_the_link);
       try { error = JSON.parse(new TextDecoder().decode(f.payload)).error || error; } catch { /* keep */ }
+      if (c.lost) { ++c.lost.refusals; c.lost.why = error; c.link.end(); return; }      // r247: asked again, answered no
       return clientLost(c, error);
     }
     if (f.kind === FRAME_MAP) {              // r244: the host's own map, checked here before it is used
       try { const file = (c.arrival = c.arrival || new MapArrival()).take(f.payload, !!c.base); if (file) c.custom = mapFrom(file); }
       catch (e) { return clientLost(c, say(P.map_refused, e.message)); }
+      continue;
+    }
+    if (f.kind === FRAME_TALK) {             // r247: a welcome, or a message
+      const m = talk.read(f.payload);
+      if (m.kind === 1 && !c.watch) c.greet.welcome(m.match, m.ticket);
+      else if (m.kind === 2 && S.client === c && S.phase === "playing") heard(m);
       continue;
     }
     if (f.kind !== FRAME_SNAPSHOT || (c.arrival && c.arrival.part)) return clientLost(c, say(P.incompatible_arena_protocol));
@@ -1357,6 +1556,7 @@ function clientReceive(c, data) {
     if (!wire) return clientLost(c, say(P.the_host_sent_a_malformed));
     c.base = sections; ++c.seq;
     const now = performance.now();
+    c.heard = now; c.lost = null;            // r247
     if (!c.firstAt) c.firstAt = now;
     const ms = Math.min(4e9, Math.max(0, now - c.firstAt));
     c.lastAt = ms;
@@ -1397,7 +1597,7 @@ function clientSend(c, now, client = S.client) {
   } else if (!c) { ctl.travel_to = -1; ctl.travel_press = 0; }
   const line = controlPacket(controlBytes(ctl));
   if (!line) return;
-  client.link.send(line);
+  client.link.send(client.watch ? line : client.greet.line(line, now));      // r247: and what else there is to say
   client.lastSent = now;
 }
 function recordingBytes(c) {          // CGRPLAY1, as arena_client_record writes it
@@ -1517,6 +1717,8 @@ window.addEventListener("keydown", (e) => {
       return;
     }
   }
+  // r247: quick messages: X the list, Z sends, 1 to 7 choose
+  if (callKey(code, first)) { e.preventDefault(); return; }
   // r235: the free-fly watch camera: F while watching (or in a replay) takes the camera off the
   // player; while it flies WASD move, Q E go down and up, Shift is fast, the arrows turn; F gives
   // the camera back to the player, V to the director. The step is the Mosaic module chads-director's.
@@ -1573,7 +1775,7 @@ window.addEventListener("keyup", (e) => {
 // mouse: a typed key goes through this page's own key handler, a control key past the bindings.
 const pad = new Pad();
 const PAD_CODES = { 9: "Tab", 13: "Enter", 16: "ShiftLeft", 27: "Escape", 32: "Space", 37: "ArrowLeft", 38: "ArrowUp", 39: "ArrowRight", 40: "ArrowDown",
-  65: "KeyA", 68: "KeyD", 69: "KeyE", 70: "KeyF", 72: "KeyH", 81: "KeyQ", 82: "KeyR", 83: "KeyS", 86: "KeyV", 87: "KeyW", 188: "Comma", 190: "Period" };
+  65: "KeyA", 68: "KeyD", 69: "KeyE", 70: "KeyF", 72: "KeyH", 81: "KeyQ", 82: "KeyR", 83: "KeyS", 86: "KeyV", 87: "KeyW", 88: "KeyX", 90: "KeyZ", 188: "Comma", 190: "Period" };
 function pollPad() {
   if (lanScreens.open || (S.phase !== "title" && !(S.phase === "playing" && S.current))) { pad.forget(); return; }
   const flying = S.fly.on && (S.watching || S.mode === "replay") && !killcam.active;
@@ -1756,6 +1958,10 @@ window.__play = {
   // r243: a pad's numbers without a pad ({buttons, lx, ly, rx, ry, lt, rt}), or null; what the pad did
   pad(r) { pad.test = r ? { ...PAD_REST, ...r } : null; return { polls: pad.polls, refused: pad.refused, state: pad.state.slice() }; },
   take() { S.takePending = true; },
+  call: (word) => sendCall(word),            // r247
+  calls: () => ({ said: calls.said.slice(), marks: calls.marks.slice(), list: calls.list, may: mayCall() }),
+  lan: () => S.lan && { kept: S.lan.kept.map(({ ticket, key, ...k }) => k), peers: [...S.lan.peers.values()].map((p) => ({ seat: p.seat, away: p.away, state: p.state, greeted: p.greeted })) },
+  greeting: () => S.client && { welcomed: S.client.greet.welcomed, lost: S.client.lost, link: S.client.link },
   watch(step) {
     S.watchStep = step;
     if (S.current && S.watching) { selectWatch(S.current); setSlot(S.current, S.watchSeat); if (S.prior) setSlot(S.prior, S.watchSeat); }
