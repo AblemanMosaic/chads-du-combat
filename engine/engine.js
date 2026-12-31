@@ -264,6 +264,14 @@ export class MatchEngine {
     void k;
     return plan;
   }
+  // r248: what a team message asks of the sender's bots: {seats that take it up, the nearest (99 none)}
+  order(seat, word, place) {
+    const b = new Uint8Array(40), v = new DataView(b.buffer);
+    [91, seat, word].forEach((x, i) => v.setBigUint64(8 * i, BigInt(x), true));
+    v.setFloat64(24, place ? place[0] / 100 : 0, true); v.setFloat64(32, place ? place[2] / 100 : 0, true);
+    const o = this.must(b), w = new DataView(o.buffer, o.byteOffset, o.length);
+    return { seats: Number(w.getBigUint64(0, true)), nearest: Number(w.getBigUint64(8, true)) };
+  }
   // State for replay checkpoints: the module's memory and the host's own fields.
   checkpoint() {
     return { range: this.range && this.range.checkpoint(), memory: this.match.memoryCopy(), bots: this.bots, local: this.local, request: this.request, tick: this.tick,

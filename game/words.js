@@ -175,6 +175,9 @@ export function drawTimeline(hud, played, total, starts) {
 // 4) and the markers [x, y, word, metres, opacity] (at most 6), as chads-talk places them.
 export const drawTalk = (hud, list, teams, bots, own, said, marks) =>
   draw(hud, 13, [list, teams ? 1 : 0, bots >>> 0, own, said.length, marks.length, 0, ...said.flat(), ...marks.flat()].map((x) => BigInt(x)));
+// r248: everyone's connection: rows of {seat, delay (ms, -1 not known), late (%)}; line: only one's own, when it is bad
+export const drawLinks = (hud, line, teams, bots, own, rows) =>
+  draw(hud, 15, [line ? 1 : 0, teams ? 1 : 0, bots >>> 0, own, rows.length, 0, ...rows.flatMap((r) => [r.seat, r.delay < 0 ? 10000 : r.delay, r.late])].map((x) => BigInt(x)));
 // r247: the practice range: {state, down, accuracy, left, bestDown, bestAccuracy, fresh}, the weapon held
 export const drawRange = (hud, r, weapon) =>
   draw(hud, 14, [r.state, r.down, r.accuracy, r.left, r.bestDown, r.bestAccuracy, weapon, r.fresh ? 1 : 0].map((x) => BigInt(x)));

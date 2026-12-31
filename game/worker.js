@@ -115,9 +115,19 @@ function hostPeers(now) {
   }
 }
 
+// r248: team messages that ask something of the sender's bots, taken before the next tick
+let orderQueue = [];
+function takeOrders() {
+  const queue = orderQueue; orderQueue = [];
+  for (const q of queue) {
+    events.push({ t: engine.tick, q });
+    post({ type: "order", nearest: engine.order(...q).nearest });
+  }
+}
 let applied = 0;                          // the jump press of the controls the last tick applied
 function liveTick() {
   if (engine.peers) hostPeers(performance.now());
+  if (orderQueue.length) takeOrders();
   const r = request; request = -1;
   const controls = latest;
   applied = controls && !engine.isBot(engine.local) ? new DataView(controls.buffer, controls.byteOffset).getUint32(52, true) : 0;
@@ -140,6 +150,7 @@ function applyRecorded(e, ev, state) {
     const x = ev[state.index++];
     if (x.j !== undefined) e.join(x.j, null, x.f, x.k);
     else if (x.b !== undefined) e.back(x.b, x.o);      // r247
+    else if (x.q) e.order(...x.q);           // r248
     else if (x.d !== undefined) e.drop(x.d);
     else if (x.p !== undefined) { if (x.c) e.setControls(x.p, x.c); else e.requestSeat(x.p, x.r); }
     else if (x.c) state.held = x.c; else r = x.r;
@@ -386,7 +397,7 @@ onmessage = async (e) => {
       // r243: a match moving to a voted map (carry) keeps its players: each joins the new match
       // first thing, by the seats they had, with the last request press seen from them
       const stay = m.carry ? m.carry.filter((id) => peerLinks.has(id)).map((id) => ({ join: true, kept: true, id, press: peerLinks.get(id).seatPress, from: m.seats ? m.seats[id] : -1 })) : [];
-      peerQueue = stay; peerLinks.clear();
+      peerQueue = stay; peerLinks.clear(); orderQueue = [];
       if (!m.carry) signedOnly = false;      // r245
       if (m.type === "replay") {
         mode = "replay";
@@ -406,6 +417,8 @@ onmessage = async (e) => {
       else post({ type: "peer-full", id: m.id });
     } else if (m.type === "peer-back") {      // r247
       if (mode === "live" && engine && engine.peers) peerQueue.push({ back: m.old, id: m.id });
+    } else if (m.type === "order") {          // r248
+      if (mode === "live" && engine && orderQueue.length < 40) orderQueue.push([m.seat, m.word, m.place]);
     } else if (m.type === "admission") {
       signedOnly = !!m.signed;               // r245
     } else if (m.type === "peer-line") {

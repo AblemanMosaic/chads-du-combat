@@ -21,7 +21,7 @@ import { controlBytes } from "../engine/engine.js";
 import { worldRecords, hudMap, wireSnapshot, seriesOf, MAP_KEYS, MAP_TITLES, WIRE_BYTES, PLAYERS } from "../engine/world.js";
 import { ReplayScan, snapOf, lround } from "./stats.js";
 import * as voting from "../engine/vote.js";      // r243
-import { drawRange, drawSeries, drawVote, drawFeedback, ownAccuracy, drawEnd, drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner as drawWatchingWords, drawNoHighlights, drawFlagCall, drawPanel, drawTimeline, seatName } from "./words.js";
+import { drawLinks, drawRange, drawSeries, drawVote, drawFeedback, ownAccuracy, drawEnd, drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner as drawWatchingWords, drawNoHighlights, drawFlagCall, drawPanel, drawTimeline, seatName } from "./words.js";
 import { KillCam, statsRows } from "./killcam.js";
 import * as keys from "./keys.js";
 import * as director from "./director.js";   // r234: the watch camera's director
@@ -262,7 +262,8 @@ function onWorker(e) {
   else if (m.type === "replay-end") { S.replayEnd = true; checkReplayEnd(); }
   else if (m.type === "tiles-digest") S.tilesInfo.builtSha256 = m.sha256;
   else if (m.type === "vote") { if (S.vote) { S.vote.peers.set(m.id, m.choice); votePrime(); } }      // r243
-  else if (m.type === "peer-seat" || m.type === "peer-back") hostPeerSeat(m.id, m.seat);
+  else if (m.type === "peer-seat" || m.type === "peer-back") { hostPeerSeat(m.id, m.seat); if (m.act && m.seat >= 0) hostNotice(m.seat, talk.IS_BACK); }
+  else if (m.type === "order") { if (m.nearest < PLAYERS) hostAnswer(m.nearest); }      // r248
   else if (m.type === "peer-full") hostPeerRefuse(m.id, say(P.the_match_is_full));
   else if (m.type === "peer-refused") hostPeerRefuse(m.id, signed.whyText(m.why));      // r245
   else if (m.type === "peer-timeout") hostPeerQuiet(m.id);      // r247
@@ -744,6 +745,12 @@ function overlay(wire, live) {
   if (!S.paused && !killcam.statsOpen)
     calls.draw(hud, performance.now(), { teams: dv.getUint32(52, true) === 1, bots: dv.getUint32(10224, true), own: S.ownSlot,
                                          matrix: killcam.active || !S.sight ? null : S.sight.matrix, eye: S.sight && S.sight.eye, allowed: mayCall() });
+  // r248: everyone's connection beside the stats; while playing only one's own, when it is bad
+  if (live && !S.paused && !killcam.active && !S.vote) {
+    const rows = S.lan ? linkRows() : S.mode === "client" && S.client && performance.now() - S.client.linksAt < 5000 ? S.client.links : [];
+    if (rows.length && (killcam.statsOpen || S.mode === "client"))
+      drawLinks(hud, !killcam.statsOpen, dv.getUint32(52, true) === 1, dv.getUint32(10224, true), S.ownSlot, rows);
+  }
   if (S.range && !S.paused && !killcam.statsOpen)
     drawRange(hud, { ...S.range, bestDown: S.range.best.down, bestAccuracy: S.range.best.accuracy }, Math.max(0, Math.min(6, live ? control.weapon : player(wire, 0).weapon)));
   // Talk: E beside a contact (the Market Annex's or Town's people).
@@ -969,7 +976,7 @@ function resetMatch(cfg, kind) {
 }
 async function begin(cfg, kind, replay) {
   resetMatch(cfg, kind);
-  S.lan = cfg.lan && kind !== "replay" ? { peers: new Map(), invite: null, names: 0, watchers: new Watchers(), signed: false, removed: new Set(), tag: talk.newTicket(), kept: [], frame: null } : null;   // r232: watchers
+  S.lan = cfg.lan && kind !== "replay" ? { peers: new Map(), invite: null, names: 0, watchers: new Watchers(), signed: false, removed: new Set(), tag: talk.newTicket(), kept: [], beat: 0, beatAt: 0, frame: null } : null;   // r232: watchers
   const started = waitFor("snapshot");
   if (kind === "replay" && cfg.joined) {
     // A joined player's replay: the frames they received (worker: frames-replay).
@@ -1076,6 +1083,7 @@ function hostSend(m, frameBytes, smoke) {
     if (peer.log.length > 4000) peer.log.shift();
   }
   hostSendWatchers(m, frameBytes, smoke);
+  hostBeat(performance.now());               // r248
 }
 // r232: the watchers (watch links) get the same snapshot the players get, coded as for the host's
 // own seat (or the first seat in the match), each against the last one that watcher was sent. The
@@ -1123,12 +1131,13 @@ function sendMap(link) {
 // --- r247: quick messages and pings (the Mosaic module chads-talk) -----------------------------
 const calls = new Calls();
 const teamsNow = () => !!S.current && new DataView(S.current).getUint32(52, true) === 1;
-// Messages go between people: on a host with a link, or to a host that knows them; not while watching
+// Messages go between people: on a host with a link, or to a host that knows them (r248: or to the
+// bots of one's own team, also with nobody linked); not while watching
 // by a watch link, in a replay, under the menu, or once the round is won (the digits are votes then).
 function mayCall() {
   if (S.phase !== "playing" || S.paused || !S.current || S.mode === "replay" || watcherPage() || S.vote) return false;
   if (new DataView(S.current).getInt32(16, true) >= 0) return false;
-  return S.mode === "client" ? !!S.client && S.client.greet.welcomed && !S.client.lost : !!S.lan && S.lan.peers.size > 0;
+  return S.mode === "client" ? !!S.client && S.client.greet.welcomed && !S.client.lost : talk.mayCall(teamsNow(), S.ownSlot, !!S.lan && S.lan.peers.size > 0, S.watching ? 0 : new DataView(S.current).getUint32(10224, true));
 }
 function callKey(code, first) {
   const vk = CODE_VK[code];
@@ -1159,18 +1168,50 @@ function heard(m) {
 }
 // The host carries a message: may this player send one now, who hears it, and to each of them.
 function hostCall(peer, word, place, now) {
-  const lan = S.lan, wire = lan && lan.wire;
+  const lan = S.lan, wire = lan ? lan.wire : S.current;
   if (!wire) return;
   const w = new DataView(wire), hand = peer ? peer.hand : calls.hand, seat = peer ? peer.seat : S.ownSlot;
   if (seat < 0 || w.getInt32(16, true) >= 0 || !talk.pace(hand, now)) return;
-  let people = 1 << S.ownSlot;
-  for (const p of lan.peers.values()) if (p.seat >= 0 && !p.away) people |= 1 << p.seat;
-  const out = talk.hears(w.getUint32(52, true) === 1, people >>> 0, { seat, word, place });
+  const teams = w.getUint32(52, true) === 1, out = talk.hears(teams, peopleSeats(), { seat, word, place });
   if (!out) return;
-  const bytes = talk.pack(out.message);
-  if ((out.seats >>> S.ownSlot) & 1) heard(out.message);
-  for (const p of lan.peers.values())
-    if (p.greeted && !p.away && p.seat >= 0 && p.seat !== S.ownSlot && (out.seats >>> p.seat) & 1) p.link.send(wireFrame(FRAME_TALK, bytes));
+  tellSeats(out.seats, out.message);
+  if (teams && word < 6) worker.postMessage({ type: "order", seat, word, place: out.message.place });      // r248: the bots hear it too
+}
+function peopleSeats() {
+  let people = 1 << S.ownSlot;
+  if (S.lan) for (const p of S.lan.peers.values()) if (p.seat >= 0 && !p.away) people |= 1 << p.seat;
+  return people >>> 0;
+}
+function tellSeats(seats, message) {
+  if ((seats >>> S.ownSlot) & 1) heard(message);
+  if (!S.lan) return;
+  const bytes = talk.pack(message);
+  for (const p of S.lan.peers.values())
+    if (p.greeted && !p.away && p.seat >= 0 && p.seat !== S.ownSlot && (seats >>> p.seat) & 1) p.link.send(wireFrame(FRAME_TALK, bytes));
+}
+// r248: the nearest bot that took a message up says so, to its own team
+function hostAnswer(seat) {
+  const out = teamsNow() && talk.hears(true, peopleSeats(), { seat, word: 4, place: null });
+  if (out) tellSeats(out.seats, { seat, word: talk.ON_MY_WAY, place: null });
+}
+// r248: a player dropped out, or is back: everyone is told
+function hostNotice(seat, word) {
+  if (S.lan && S.phase === "playing" && S.current) tellSeats(0xFFFFF, { seat, word, place: null });
+}
+// r248: once a second each player is sent a beat and what is known of everyone's connection
+const BEAT_MS = 1000;
+function linkRows() {
+  return [...S.lan.peers.values()].filter((p) => p.seat >= 0 && p.greeted && !p.away).map((p) => ({ seat: p.seat, delay: p.delay, late: p.late })).sort((a, b) => a.seat - b.seat);
+}
+function hostBeat(now) {
+  if (now - S.lan.beatAt < BEAT_MS) return;
+  S.lan.beatAt = now; ++S.lan.beat;
+  const bytes = wireFrame(FRAME_TALK, talk.packBeat(S.lan.beat, linkRows().filter((r) => r.delay >= 0).slice(0, PLAYERS)));
+  for (const p of S.lan.peers.values()) {
+    if (!p.greeted || p.away || p.seat < 0) continue;
+    p.beats.set(S.lan.beat, now); p.beats.delete(S.lan.beat - 30);
+    p.link.send(bytes);
+  }
 }
 function hostPeerSeat(id, seat) {
   const peer = S.lan && S.lan.peers.get(id);
@@ -1189,6 +1230,7 @@ function keepPlayer(peer) {
   peer.gone = true;
   const v = new DataView(f.buffer, f.byteOffset, f.byteLength), tally = S.lan.wire ? seriesOf(new DataView(S.lan.wire)) : 0n;
   if (!v.getUint32(64 + 104 * s, true)) return;
+  hostNotice(s, talk.DROPPED);               // r248
   S.lan.kept.unshift({ ticket: peer.ticket, key: keyOf(peer), at: performance.now(), seat: s, round: v.getUint32(4, true),
     numbers: [v.getInt32(64 + 104 * s + 24, true), v.getInt32(64 + 104 * s + 28, true), v.getUint32(4448 + 4 * s, true), v.getUint32(4528 + 4 * s, true), v.getUint32(4608 + 4 * s, true)],
     rounds: tally && !teamsNow() ? Number((tally >> BigInt(3 * s)) & 7n) : 8 });
@@ -1230,6 +1272,10 @@ function hostHears(id, peer, line) {
     for (const [other, p] of S.lan.peers) if (other !== id && talk.hexOf(p.ticket) === peer.shown && keyOf(p) === keyOf(peer) && talk.linkLost(now - p.spoke)) p.link.end();
     const at = talk.ticketOf(more.ticket, S.lan.kept.map((k) => k.ticket));
     if (at >= 0 && S.lan.kept[at].key === keyOf(peer)) giveBack(id, peer, at);
+  }
+  if (more.beat && peer.beats.has(more.beat[0])) {      // r248
+    peer.delay = talk.delayOf(now, peer.beats.get(more.beat[0]), more.beat[1], peer.delay); peer.late = more.beat[2];
+    peer.beats.delete(more.beat[0]);
   }
   if (answer) peer.link.send(wireFrame(FRAME_TALK, talk.welcome(S.lan.tag, peer.ticket)));
   if (more.word < talk.WORDS && more.press > peer.press) { peer.press = more.press; hostCall(peer, more.word, more.place, now); }
@@ -1279,7 +1325,8 @@ function hostAttach(invite) {
     // r232: a watcher is no peer: the worker (the match) hears of no join, line or drop of theirs.
     if (invite.watch) { watcher = true; hostWatcherOpen(id, link, invite.who || null); return; }
     const peer = { id, link, seat: -1, sent: null, seq: 0, held: 0, log: [], name: say(P.player, ++S.lan.names), state: "joining", lines: 0, who: invite.who || null,
-      ticket: talk.newTicket(), greeted: false, shown: "", press: 0, hand: talk.freshHand(), away: 0, gone: false, spoke: 0 };      // r247
+      ticket: talk.newTicket(), greeted: false, shown: "", press: 0, hand: talk.freshHand(), away: 0, gone: false, spoke: 0,      // r247
+      beats: new Map(), delay: -1, late: 0 };      // r248: the beats not yet answered, and what they told
     if (peer.who) peer.name += " " + (peer.who.friend || peer.who.name);
     sendMap(link);
     S.lan.peers.set(id, peer);
@@ -1477,7 +1524,8 @@ window.addEventListener("hashchange", openedByLink);
 function clientAttach(link, status, watch = false, url = "") {
   const c = { link, base: null, seq: 0, rx: new Uint8Array(0), firstAt: 0, lastAt: 0, frames: [], header: null, travelPress: 0,
               lastSent: 0, log: [], started: false, bytes: 0, ended: false, heartbeat: 0, watch: !!watch,
-              url, greet: new Greeting(), heard: performance.now(), lost: null };
+              url, greet: new Greeting(), heard: performance.now(), lost: null,
+              links: [], linksAt: 0, late: { late: 0, share: 0 } };      // r248
   S.pendingClient = c;
   link.onopen = () => {
     status && status(say(P.connected_waiting_for_the_host, link.kind === "same-device" ? say(P.same_device_link) : ""));
@@ -1548,6 +1596,12 @@ function clientReceive(c, data) {
       const m = talk.read(f.payload);
       if (m.kind === 1 && !c.watch) c.greet.welcome(m.match, m.ticket);
       else if (m.kind === 2 && S.client === c && S.phase === "playing") heard(m);
+      else if (m.kind === 3 && !c.watch) {   // r248: the host's beat
+        const now = performance.now();
+        if (c.linksAt) talk.lateness(c.late, 0, now - c.linksAt);
+        c.links = m.rows; c.linksAt = now;
+        c.greet.beaten(m.beat, now, c.late.share);
+      }
       continue;
     }
     if (f.kind !== FRAME_SNAPSHOT || (c.arrival && c.arrival.part)) return clientLost(c, say(P.incompatible_arena_protocol));
@@ -1556,6 +1610,7 @@ function clientReceive(c, data) {
     if (!wire) return clientLost(c, say(P.the_host_sent_a_malformed));
     c.base = sections; ++c.seq;
     const now = performance.now();
+    if (c.linksAt) talk.lateness(c.late, now - c.heard, 0);      // r248
     c.heard = now; c.lost = null;            // r247
     if (!c.firstAt) c.firstAt = now;
     const ms = Math.min(4e9, Math.max(0, now - c.firstAt));
@@ -1959,6 +2014,7 @@ window.__play = {
   pad(r) { pad.test = r ? { ...PAD_REST, ...r } : null; return { polls: pad.polls, refused: pad.refused, state: pad.state.slice() }; },
   take() { S.takePending = true; },
   call: (word) => sendCall(word),            // r247
+  links: () => (S.lan ? linkRows() : S.client ? S.client.links : []),      // r248
   calls: () => ({ said: calls.said.slice(), marks: calls.marks.slice(), list: calls.list, may: mayCall() }),
   lan: () => S.lan && { kept: S.lan.kept.map(({ ticket, key, ...k }) => k), peers: [...S.lan.peers.values()].map((p) => ({ seat: p.seat, away: p.away, state: p.state, greeted: p.greeted })) },
   greeting: () => S.client && { welcomed: S.client.greet.welcomed, lost: S.client.lost, link: S.client.link },

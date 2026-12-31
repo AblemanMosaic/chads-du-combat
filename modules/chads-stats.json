@@ -5,12 +5,12 @@
  "arenaBase": 229424,
  "fuel": "48000000",
  "memoryBytes": 447232,
- "functions": 26,
+ "functions": 27,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "6aa5b929947d4de3b832499ac2e20d28bd407f67ce06791cb0bd9c1e4740f973",
- "js_bytes": 21895,
+ "js_sha256": "8cb380d475cd79c25acd5103f5085d0934a27fa6072e158d804b8ab9116cd776",
+ "js_bytes": 22462,
  "name": "chads-stats",
- "wasm_sha256": "6aa5b929947d4de3b832499ac2e20d28bd407f67ce06791cb0bd9c1e4740f973",
- "hlir_sha256": "125139fc597bc819c209a265000d575bb07db478cd4f8ff93560bde3f24c00f0"
+ "wasm_sha256": "8cb380d475cd79c25acd5103f5085d0934a27fa6072e158d804b8ab9116cd776",
+ "hlir_sha256": "428ab850048a8b4d670b124f49bf4e8c5da500680a9458d8dffa2930cd4df775"
 }

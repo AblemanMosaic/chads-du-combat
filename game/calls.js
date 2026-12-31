@@ -53,7 +53,9 @@ function keepTicket(m, t) {
 }
 export class Greeting {
   constructor() { this.again(); this.press = 0; this.out = null; }
-  again() { this.welcomed = false; this.lines = 0; this.offer = ""; }      // a new connection to the host
+  // r248: the host's beat came: given back with the next line, with the time it was held and how late things are
+  beaten(beat, now, late) { this.beat = { beat, at: now, late }; }
+  again() { this.welcomed = false; this.lines = 0; this.offer = ""; this.beat = null; }      // a new connection to the host
   // The host's welcome: its match's name and this player's ticket. One kept from before the
   // connection was lost is shown to the host of that very match, and to no other.
   welcome(match, ticket) {
@@ -66,9 +68,11 @@ export class Greeting {
   // the control line with what else there is to tell the host (an older host reads past it)
   line(text, now) {
     const out = this.out && now < this.out.until ? this.out : null;
-    if (!out && (this.welcomed || this.lines >= HELLOS)) return text;
+    const beat = this.beat; this.beat = null;
+    if (!out && !beat && (this.welcomed || this.lines >= HELLOS)) return text;
     ++this.lines;
     return text.slice(0, -2) + talk.moreText({ word: out ? out.word : talk.NONE, press: out ? out.press : 0, place: out ? out.place : null,
-                                               ticket: this.welcomed ? "" : this.offer }) + "}\n";
+                                               ticket: this.welcomed ? "" : this.offer,
+                                               beat: beat ? [beat.beat, Math.min(60000, Math.max(0, Math.floor(now - beat.at))), beat.late] : null }) + "}\n";
   }
 }
