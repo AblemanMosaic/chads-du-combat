@@ -53,6 +53,11 @@ export function forwardAnswer(code, ms = 2500) {
 const b64 = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
 
+// r245: a code's bytes, for signed invites (game/signed.js): the text after "CDC?1-", and back.
+export const codeText = (bytes) => b64(bytes);
+export const codeBytes = (text) => unb64(text);
+export const codeOf = (kind, bytes) => CODE_PREFIX[kind] + "-" + b64(bytes);
+
 // --- the codes: an SDP reduced to what a data channel on a LAN needs --------------------------
 export function encodeDescription(kind, sdp) {
   const line = (k) => { const m = sdp.match(new RegExp(`^a=${k}:(.*)$`, "m")); return m ? m[1].trim() : null; };
@@ -271,7 +276,10 @@ export class WindowsLink extends Link {
 // --- the host's side: one invite per joining player -----------------------------------------
 let inviteCounter = 0;
 export class Invite {
-  constructor() { this.id = `${Date.now().toString(36)}-${(++inviteCounter).toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`; this.link = new Link("webrtc"); this.state = "making"; this.watch = false; }   // r232: watch: a watcher's invite
+  constructor() { this.id = `${Date.now().toString(36)}-${(++inviteCounter).toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`; this.link = new Link("webrtc"); this.state = "making"; this.watch = false;   // r232: watch: a watcher's invite
+    // r245: check(text): the host's door (signed.js checkAnswer): the ordinary answer code, or it
+    // throws why not. signed: this invite's two signed codes, or null for an ordinary one.
+    this.check = null; this.signed = null; this.asking = false; }
   async make() {
     const pc = new RTCPeerConnection(ICE);
     const channel = pc.createDataChannel("cgpn-ffa-13", { ordered: true });
@@ -282,7 +290,11 @@ export class Invite {
     this.state = "waiting";
     return this.code;
   }
-  async accept(answerCode) {
+  async accept(answerText) {
+    if (this.asking) throw new Error(say(P.signed_asking));
+    let answerCode;
+    this.asking = true;
+    try { answerCode = this.check ? await this.check(answerText) : answerText; } finally { this.asking = false; }
     const d = decodeDescription(answerCode);
     if (d.type !== "answer") throw new Error(say(P.that_is_an_invite_code));
     await this.link.pc.setRemoteDescription(d);
@@ -294,8 +306,8 @@ export class Invite {
     this.bc = bc;
     // r232: a watch invite says so, and a joining tab leaves it alone (Joiner.sameDevice).
     const announce = () => bc.postMessage(this.watch ? { t: "invite", id: this.id, code: this.code, watch: true } : { t: "invite", id: this.id, code: this.code });
-    announce();
-    this.announcer = setInterval(announce, 800);
+    // r245: a signed invite is not announced: it is for one person, who is asked first
+    if (!this.signed) { announce(); this.announcer = setInterval(announce, 800); }
     bc.onmessage = async (e) => {
       const m = e.data;
       if (m && m.t === "answer-link" && this.state === "waiting") {
@@ -305,7 +317,7 @@ export class Invite {
         try { await this.accept(m.code); onAnswer && onAnswer(null, "link"); } catch (err) { onAnswer && onAnswer(err); }
         return;
       }
-      if (!m || m.id !== this.id) return;
+      if (!m || m.id !== this.id || this.signed) return;
       if (m.t === "answer" && this.state === "waiting") {
         clearInterval(this.announcer);
         this.watch = false;             // r232: a tab that answers by itself joins to play

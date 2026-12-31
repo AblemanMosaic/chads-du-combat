@@ -36,6 +36,7 @@ import { say, P, contactWords, uiStats } from "./uitext.js";
 import { Music } from "./music.js";
 import { Invite, Joiner, WindowsLink, windowsAddress, windowsWatchAddress, forwardAnswer, codeFromText, testConnection, connectionText, Watchers, isWatchLink } from "./lan.js";
 import { LanScreens } from "./lanui.js";
+import * as signed from "./signed.js";     // r245: signed invites
 import { canonical, delta, undelta, frame as wireFrame, frames as wireFrames, snapshotOf, controlPacket, pack,
          FRAME_SNAPSHOT, FRAME_NOTICE, FRAME_MAP, MAX_MESSAGE } from "../engine/wire.js";
 
@@ -260,6 +261,7 @@ function onWorker(e) {
   else if (m.type === "vote") { if (S.vote) { S.vote.peers.set(m.id, m.choice); votePrime(); } }      // r243
   else if (m.type === "peer-seat") hostPeerSeat(m.id, m.seat);
   else if (m.type === "peer-full") hostPeerRefuse(m.id, say(P.the_match_is_full));
+  else if (m.type === "peer-refused") hostPeerRefuse(m.id, signed.whyText(m.why));      // r245
   else if (m.type === "peer-timeout" || m.type === "peer-bad") hostPeerEnd(m.id, m.type === "peer-bad" ? say(P.sent_a_bad_control_line) : say(P.timed_out));
 }
 
@@ -926,7 +928,7 @@ function resetMatch(cfg, kind) {
 }
 async function begin(cfg, kind, replay) {
   resetMatch(cfg, kind);
-  S.lan = cfg.lan && kind !== "replay" ? { peers: new Map(), invite: null, names: 0, watchers: new Watchers() } : null;   // r232: watchers
+  S.lan = cfg.lan && kind !== "replay" ? { peers: new Map(), invite: null, names: 0, watchers: new Watchers(), signed: false, removed: new Set() } : null;   // r232: watchers
   const started = waitFor("snapshot");
   if (kind === "replay" && cfg.joined) {
     // A joined player's replay: the frames they received (worker: frames-replay).
@@ -1110,12 +1112,16 @@ function hostAttach(invite) {
     if (!S.lan || S.phase !== "playing") { link.end(); return; }
     invite.closeSignal();
     if (S.lan.invite === invite) S.lan.invite = null;
+    // r245: before anything is sent, to a player or a watcher: may this connection come in
+    const why = signed.checkOpened(S.lan, invite);
+    if (why) { link.end(); if (lanScreens.mode === "host") lanScreens.reinvite().then(() => lanScreens.status(signed.whyText(why))); return; }
     // r232: a watcher is no peer: the worker (the match) hears of no join, line or drop of theirs.
     if (invite.watch) { watcher = true; hostWatcherOpen(id, link); return; }
-    const peer = { id, link, seat: -1, sent: null, seq: 0, held: 0, log: [], name: say(P.player, ++S.lan.names), state: "joining", lines: 0 };
+    const peer = { id, link, seat: -1, sent: null, seq: 0, held: 0, log: [], name: say(P.player, ++S.lan.names), state: "joining", lines: 0, who: invite.who || null };
+    if (peer.who) peer.name += " " + peer.who.name;
     sendMap(link);
     S.lan.peers.set(id, peer);
-    worker.postMessage({ type: "peer-join", id });
+    worker.postMessage({ type: "peer-join", id, facts: invite.facts });
     if (lanScreens.mode === "host") { lanScreens.refresh(); lanScreens.status(say(P.connected, peer.name, link.kind === "same-device" ? say(P.same_device_link) : "")); lanScreens.reinvite(); }
   };
   let pending = "";
@@ -1160,15 +1166,27 @@ function openInvite() {
   lanScreens.host({
     newInvite: async () => {
       if (S.lan.invite) S.lan.invite.cancel();
-      const invite = new Invite();
+      const invite = new Invite(), match = S.lan;
       S.lan.invite = invite;
+      invite.check = (text) => signed.checkAnswer(match, invite, text, (who) => askHost(match, invite, who));      // r245
       hostAttach(invite);
-      const code = await invite.make();
+      let code = await invite.make();
+      if (match.signed) { invite.signed = await signed.signInvite(code); code = invite.signed.play.code; }
       invite.offerSameDevice((err, how) => { if (lanScreens.mode !== "host") return; if (err) lanScreens.status(String(err.message || err)); else lanScreens.status(how === "link" ? say(P.answer_link_received_connecting) : say(P.answer_received_from_a_tab)); });
       return code;
     },
     accept: async (code) => { if (!S.lan.invite) throw new Error(say(P.make_a_new_invite_first)); await S.lan.invite.accept(code); },
-    players: () => (S.lan ? [...S.lan.peers.values()].map((p) => ({ name: p.name, state: p.state })) : []),
+    players: () => (S.lan ? [...S.lan.peers.values()].map((p) => ({ name: p.name, state: p.state, who: p.who && p.who.name, remove: p.who ? () => { S.lan.removed.add(p.who.key); p.link.end(); } : null })) : []),
+    // r245: anyone with the link, or signed players only; from now on, for this match
+    signed: () => !!(S.lan && S.lan.signed),
+    ownName: () => (ownKey ? ownKey.name + (ownKey.kept ? "" : say(P.signed_not_kept)) : ""),
+    setSigned: async (on) => {
+      if (on) ownKey = await signed.signer();
+      if (!S.lan) return;
+      S.lan.signed = on;
+      worker.postMessage({ type: "admission", signed: on });
+    },
+    watchCode: (code) => { const i = S.lan && S.lan.invite; return i && i.signed && i.signed.play.code === code ? i.signed.watch.code : code; },
     // r232: "Copy watch link" makes the invite shown a watcher's; "Copy link" a player's again.
     // Only while it waits for its answer. Returns "" or why not.
     watch: (on) => {
@@ -1186,6 +1204,28 @@ function openInvite() {
   });
 }
 
+// r245: a signed answer is good: the host sees whose it is and says yes or no. The match pauses as
+// it does for the invite screen, so the pointer is free.
+let ownKey = null;
+async function askHost(match, invite, who) {
+  if (S.lan !== match || match.invite !== invite || S.phase !== "playing") return false;
+  if (!S.paused) openMenu();
+  const yes = await lanScreens.ask(say(P.ask_host_heading), [[who.name, "who"], [who.watch ? say(P.ask_host_watch) : say(P.ask_host_play)], [who.seen], [say(P.signed_meaning), "note"]],
+    say(P.let_them_in), say(P.refuse));
+  return yes && S.lan === match && match.invite === invite;
+}
+// The joining player's side: who signed the invite, before anything is connected. null: declined.
+async function askGuest(code) {
+  const invite = await signed.readInvite(code), by = await signed.signer();
+  const minutes = Math.max(1, Math.round((invite.ends - Date.now() / 1000) / 60));
+  const yes = await lanScreens.ask(say(P.ask_guest_heading), [[invite.name, "who"], [invite.watch ? say(P.ask_guest_watch) : say(P.ask_guest_play)], [signed.seenText(invite.key)],
+    [say(P.ask_guest_ends, minutes)], [say(P.ask_guest_yours, by.name + (by.kept ? "" : say(P.signed_not_kept)))], [say(P.signed_meaning), "note"]],
+    say(P.accept_and_sign), say(P.decline));
+  if (!yes) return null;
+  signed.remember(invite.key);
+  return invite;
+}
+
 // --- a joining player (native Client: arena_client_open / tick / read) ------------------------
 let joiner = null;
 function openJoin(prefill = "") {
@@ -1197,6 +1237,14 @@ function openJoin(prefill = "") {
       // r233: Watch is for a Windows host's address (its bridge's /watch); a browser host is
       // watched through the watch link it sends, which Connect opens.
       if (watching && !plain && !isWatchLink(code)) throw new Error(say(P.watch_needs_windows_address));
+      // r245: a signed invite is read and agreed to first; what it signed says play or watch
+      let invite = null;
+      if (signed.isSigned(code)) {
+        status(say(P.signed_reading));
+        invite = await askGuest(code);
+        if (!invite) throw new Error(say(P.signed_declined));
+        if (lanScreens.mode !== "join") return null;
+      }
       if (joiner) joiner.cancel();
       const windows = plain && watching ? windowsWatchAddress(plain) : plain;
       if (windows) {                    // a Windows host through its r207 bridge
@@ -1209,7 +1257,7 @@ function openJoin(prefill = "") {
         return null;
       }
       joiner = new Joiner();
-      clientAttach(joiner.link, status, isWatchLink(code));     // r232: a watch link joins to watch
+      clientAttach(joiner.link, status, invite ? invite.watch : isWatchLink(code));     // r232: a watch link joins to watch
       if (!code) {
         joiner.sameDevice((what, err) => {
           if (what === "answered") status(say(P.answered_a_host_tab_of));
@@ -1225,7 +1273,7 @@ function openJoin(prefill = "") {
         status(n < 8 ? say(P.send_your_answer_back_to_2)
                      : say(P.still_waiting_for_the_host));
       };
-      return joiner.answer(code);
+      return invite ? signed.signAnswer(invite, await joiner.answer(invite.code)) : joiner.answer(code);
     },
     cancel: () => { if (joiner && !S.client) { joiner.cancel(); joiner = null; } },
   }, prefill);

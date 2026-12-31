@@ -78,7 +78,7 @@
                border: 2px solid #d89a49; color: #fff1d6; font: 600 calc(var(--u) * 20) / 1.25 "Segoe UI", system-ui, sans-serif;
                display: flex; flex-direction: column; gap: calc(var(--u) * 8); overflow: hidden; }
   #ui .modal h2 { margin: 0; font: 700 calc(var(--u) * 34) / 1.4 "Segoe UI", system-ui, sans-serif; color: #fff1d6; }
-  #ui .modal .sub { color: #ffb455; font-size: calc(var(--u) * 24); margin-top: calc(var(--u) * -6); }
+  #ui .modal .sub { color: #ffb455; font-size: calc(var(--u) * 20); margin-top: calc(var(--u) * -6); }
   #ui .modal .label { color: #ffb455; font-size: calc(var(--u) * 20); }
   #ui .modal .code { box-sizing: border-box; width: 100%; resize: none; background: rgba(5, 10, 16, .78); color: #fff1d6;
                      border: 1px solid #3a444c; padding: calc(var(--u) * 6) calc(var(--u) * 10);
@@ -98,6 +98,15 @@
   #ui .modal .buttons { display: flex; gap: calc(var(--u) * 24); margin: calc(var(--u) * 6) 0; }
   #ui .modal .buttons button { flex: 0 0 calc(var(--u) * 260); }
   #ui .modal .hint { margin: 0; color: #ffb455; font-size: calc(var(--u) * 20); min-height: 2.5em; }
+  /* r245: signed invites: the question panel, who can join, a player's Remove */
+  #ui .modal.ask { height: auto; top: calc(var(--u) * 130); background: #0a141c; }
+  #ui .modal.ask p { margin: 0 0 calc(var(--u) * 8); }
+  #ui .modal.ask .who { font: 700 calc(var(--u) * 32) / 1.3 ui-monospace, Consolas, monospace; color: #5bd9de; }
+  #ui .modal.ask .note { color: #ced6d3; font-size: calc(var(--u) * 17); }
+  #ui .modal #lanPlayers { flex: 0 0 auto; max-height: calc(var(--u) * 66); overflow-y: auto; line-height: 1.6; }
+  #ui .modal .door-row { display: flex; justify-content: space-between; align-items: center; }
+  #ui .modal button.door, #ui .modal button.small { font-size: calc(var(--u) * 17); padding: calc(var(--u) * 5) calc(var(--u) * 10); }
+  #ui .modal button.small { padding: calc(var(--u) * 2) calc(var(--u) * 8); background: transparent; color: #fff1d6; border: 1px solid #d89a49; margin-left: calc(var(--u) * 6); }
   #ui .modal .keys { margin: auto 0 0; padding: 0; color: #ced6d3; font-size: calc(var(--u) * 18); }
   #ui .modal .players { color: #ced6d3; font-size: calc(var(--u) * 18); min-height: 1.3em; }
   #ui .modal .answer { display: flex; flex-direction: column; gap: calc(var(--u) * 6); }
@@ -192,6 +201,11 @@
     <dt>LB RB</dt><dd>weapon before / after</dd>
     <dt>Back / Start</dt><dd>match stats / menu</dd>
   </dl>
+  <h3>Signed invites</h3>
+  <p>A host can set &ldquo;Who can join&rdquo; on the invite screen to signed players only. Each browser then shows a key of
+  its own, like K7QF-2M9D-XW3C: whoever opens the link sees the host's key before anything connects, and the host sees
+  theirs and lets them in or refuses. A key shows it is the same browser as before, not who is using it. It is kept in
+  this browser, and clearing the site's data makes a new one.</p>
   <h3>Bot Battle</h3>
   <dl>
     <dt>&larr; &rarr;</dt><dd>change bot</dd>

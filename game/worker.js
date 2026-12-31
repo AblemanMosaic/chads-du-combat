@@ -19,6 +19,7 @@ import { MosaicInstance } from "../engine/mosaic.js";
 import { worldRecords, wireSnapshot } from "../engine/world.js";
 import { undelta, snapshotOf, parseControls } from "../engine/wire.js";
 import * as session from "../engine/session.js";
+import { admit, STEP } from "../engine/admit.js";      // r245
 import { voteOf } from "../engine/vote.js";      // r243
 import { ReplayScan, snapOf } from "./stats.js";
 
@@ -53,6 +54,7 @@ function snapshotMessage(extra = {}) {
 // r228: what a line's seat request does, when a silent player is held still or dropped and the
 // still controls are the Mosaic module chads-session (engine/session.js), the one the Windows
 // host runs; this file carries its answers out.
+let signedOnly = false;                   // r245: this match takes signed players only
 let peerQueue = [];                       // {join | drop | line, id} in arrival order
 const roundWon = () => new DataView(engine.frame.buffer, engine.frame.byteOffset).getInt32(44, true) >= 0;      // r243
 const peerLinks = new Map();              // id -> {deadline, last (64 bytes), lastRecorded, seatPress, travelPress}
@@ -67,6 +69,10 @@ function hostPeers(now) {
   for (const m of queue) {
     if (m.join) {
       const o = {};
+      // r245: the last word before a seat: the module, on what the page found out about this person;
+      // the players of a match that moves to another map (kept) have been let in already
+      const why = m.kept ? 0 : admit(STEP.seat, { ...m.facts, signedOnly });
+      if (why) { post({ type: "peer-refused", id: m.id, why }); continue; }
       events.push({ t: tick, j: m.id });
       const seat = engine.join(m.id, o);
       if (seat < 0) { post({ type: "peer-full", id: m.id }); continue; }
@@ -373,8 +379,9 @@ onmessage = async (e) => {
       events = []; sentEvents = 0; lastRecorded = null; latest = null; request = -1; paused = false;
       // r243: a match moving to a voted map (carry) keeps its players: each joins the new match
       // first thing, by the seats they had, with the last request press seen from them
-      const stay = m.carry ? m.carry.filter((id) => peerLinks.has(id)).map((id) => ({ join: true, id, press: peerLinks.get(id).seatPress })) : [];
+      const stay = m.carry ? m.carry.filter((id) => peerLinks.has(id)).map((id) => ({ join: true, kept: true, id, press: peerLinks.get(id).seatPress })) : [];
       peerQueue = stay; peerLinks.clear();
+      if (!m.carry) signedOnly = false;      // r245
       if (m.type === "replay") {
         mode = "replay";
         replay = { hashes: new Map(m.hashes || []), seen: new Set(), checked: 0, diverged: 0, events: m.events, ticks: m.ticks, index: 0, held: null, checkpoints: new Map(), every: 600, speed: 1, paused: false };
@@ -389,8 +396,10 @@ onmessage = async (e) => {
       if (m.controls) latest = new Uint8Array(m.controls);
       if (m.request >= 0) request = m.request;
     } else if (m.type === "peer-join") {
-      if (mode === "live" && engine && engine.peers) peerQueue.push({ join: true, id: m.id });
+      if (mode === "live" && engine && engine.peers) peerQueue.push({ join: true, id: m.id, facts: m.facts });
       else post({ type: "peer-full", id: m.id });
+    } else if (m.type === "admission") {
+      signedOnly = !!m.signed;               // r245
     } else if (m.type === "peer-line") {
       if (mode === "live" && engine && engine.peers) peerQueue.push({ line: m.line, id: m.id });
     } else if (m.type === "peer-drop") {

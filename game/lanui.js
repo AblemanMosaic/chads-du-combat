@@ -8,6 +8,7 @@
 //     their answer code, the players in the match.
 import { inviteLink, answerLink, watchLink, codeFromText } from "./lan.js";
 import { say, P } from "./uitext.js";
+const CODE = /^CDC[IAST]1-/;              // r245: S and T are a signed invite and a signed answer
 const $ = (id) => document.getElementById(id);
 
 // r232: the watch links' words are page phrases 142 to 154 (build/ui-phrases.json).
@@ -30,16 +31,42 @@ export class LanScreens {
     this.panel = el("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "lanHeading" });
     this.veil.append(this.panel);
     root.append(this.veil);
+    // r245: a question over whatever is shown (ask); it has the page to itself until it is answered
+    this.askVeil = el("div", { class: "veil", hidden: "" });
+    this.askPanel = el("div", { class: "modal ask", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "askHeading", "aria-describedby": "askText", tabindex: "-1" });
+    this.askVeil.append(this.askPanel);
+    root.append(this.askVeil);
+    this.answerAsk = null;
     this.mode = null;
     this.onclose = null;
   }
-  get open() { return !this.veil.hidden; }
+  get open() { return !this.veil.hidden || !this.askVeil.hidden; }
   show(mode) { this.mode = mode; this.veil.hidden = false; }
   close() {
-    if (!this.open) return;
+    if (this.answerAsk) this.answerAsk(false);
+    if (this.veil.hidden) return;
     this.veil.hidden = true; this.panel.replaceChildren();
     const f = this.onclose; this.onclose = null; this.mode = null;
     if (f) f();
+  }
+  // r245: a yes or no question. Resolves true only for the yes button; Esc, the other button and
+  // closing the screens are no. Neither button has the focus at first, so a key held down in the
+  // match cannot answer it.
+  ask(heading, lines, yes, no) {
+    if (this.answerAsk) this.answerAsk(false);
+    return new Promise((resolve) => {
+      const back = document.activeElement;
+      const done = (ok) => { this.answerAsk = null; this.askVeil.hidden = true; this.askPanel.replaceChildren(); if (back && back.isConnected && back.focus) back.focus(); resolve(ok); };
+      this.answerAsk = done;
+      this.askPanel.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); done(false); } };
+      this.askPanel.replaceChildren(
+        el("h2", { id: "askHeading" }, heading),
+        el("div", { id: "askText" }, ...lines.map(([text, cls]) => el("p", { class: cls || "line" }, text))),
+        el("div", { class: "buttons" }, el("button", { class: "primary", type: "button", id: "askYes", onclick: () => done(true) }, yes),
+          el("button", { class: "plain", type: "button", id: "askNo", onclick: () => done(false) }, no)));
+      this.askVeil.hidden = false;
+      this.askPanel.focus();
+    });
   }
   copyButton(area) {
     const b = el("button", { class: "row-button", type: "button", onclick: async () => {
@@ -55,7 +82,7 @@ export class LanScreens {
   linkButton(area, toLink, label, before = null) {
     const b = el("button", { class: "row-button", type: "button", onclick: async () => {
       const code = codeFromText(area.value);
-      if (!/^CDC[IA]1-/.test(code)) return;
+      if (!CODE.test(code)) return;
       if (before && before(code) === false) return;
       const link = toLink(code);
       try { await navigator.clipboard.writeText(link); } catch { const t = area.value; area.value = link; area.select(); document.execCommand && document.execCommand("copy"); area.value = t; }
@@ -130,19 +157,29 @@ export class LanScreens {
     const list = el("div", { class: "players", id: "lanPlayers", "aria-live": "polite" });
     const fresh = el("button", { class: "plain", type: "button" }, say(P.new_invite));
     const back = el("button", { class: "primary", type: "button" }, say(P.back_to_the_match));
+    // r245: who can join: anyone with the link, or only people who sign their answer and are let in
+    const door = el("button", { class: "row-button door", type: "button", id: "inviteDoor" }, "");
+    const doorText = () => { door.textContent = actions.signed && actions.signed() ? say(P.door_signed) : say(P.door_anyone); door.setAttribute("aria-pressed", String(!!(actions.signed && actions.signed()))); };
+    doorText();
     // r210: the connection test's result, so a host sees "same-network only" before sending a link.
     const net = el("div", { class: "players", id: "lanNet", "aria-live": "polite" }, actions.test ? say(P.testing_your_connection) : "");
     if (actions.test) actions.test().then((text) => { net.textContent = text; }, () => { net.textContent = say(P.the_connection_test_could_not); });
     const makeInvite = async () => {
       invite.value = say(P.making_an_invite_code); answer.value = "";
       hint.textContent = "";
-      try { invite.value = await actions.newInvite(); hint.textContent = say(P.copy_link_gives_one_player); }
+      try { invite.value = await actions.newInvite(); hint.textContent = actions.signed && actions.signed() ? say(P.signed_hint, actions.ownName()) : say(P.copy_link_gives_one_player); }
       catch (e) { invite.value = ""; hint.textContent = String(e && e.message || e); }
     };
     add.addEventListener("click", async () => {
       if (!answer.value.trim()) { hint.textContent = say(P.paste_the_player_s_answer); return; }
       try { await actions.accept(answer.value.trim()); hint.textContent = say(P.connecting); }
       catch (e) { hint.textContent = String(e && e.message || e); }
+    });
+    door.addEventListener("click", async () => {
+      door.disabled = true;
+      try { await actions.setSigned(!actions.signed()); doorText(); await makeInvite(); }
+      catch (e) { hint.textContent = String(e && e.message || e); }
+      door.disabled = false;
     });
     fresh.addEventListener("click", makeInvite);
     back.addEventListener("click", () => { actions.done(); this.close(); });
@@ -152,7 +189,7 @@ export class LanScreens {
       if (actions.watch) actions.watch(false);
       if (hint.textContent === say(P.watch_link_copied)) hint.textContent = say(P.copy_link_gives_one_player);
     });
-    const watchButton = this.linkButton(invite, watchLink, say(P.copy_watch_link), () => {
+    const watchButton = this.linkButton(invite, (code) => watchLink(actions.watchCode ? actions.watchCode(code) : code), say(P.copy_watch_link), () => {
       const why = actions.watch ? actions.watch(true) : say(P.watch_not_ready);
       if (why) { hint.textContent = why; return false; }
       hint.textContent = say(P.watch_link_copied);
@@ -161,7 +198,7 @@ export class LanScreens {
     this.panel.replaceChildren(
       el("h2", { id: "lanHeading" }, say(P.host_game)),
       el("div", { class: "sub" }, say(P.one_invite_per_player_over)),
-      el("div", { class: "label" }, say(P.t_1_invite_for_the_next)),
+      el("div", { class: "label door-row" }, say(P.t_1_invite_for_the_next), door),
       el("div", { class: "pair" }, invite, playLink, watchButton),
       el("div", { class: "label" }, say(P.t_2_the_player_s_answer)),
       el("div", { class: "pair" }, answer, add),
@@ -174,8 +211,10 @@ export class LanScreens {
     this.refresh = () => {
       const players = actions.players();
       list.textContent = players.length ? say(P.in_the_match) + players.map((p) => say(P.player_state, p.name, p.state)).join(say(P.between_players)) : say(P.no_one_has_joined_yet);
+      // r245: a signed player can be removed: their key is not let into this match again
+      for (const p of players) if (p.remove) list.append(" ", el("button", { class: "small", type: "button", onclick: () => { p.remove(); this.refresh(); } }, say(P.remove_player, p.who)));
       const watching = actions.watchers ? actions.watchers() : 0;       // r232: nothing added while no one watches
-      if (watching) list.textContent += (players.length ? say(P.between_players) : " ") + say(P.watching_count) + watching;
+      if (watching) list.append((players.length ? say(P.between_players) : " ") + say(P.watching_count) + watching);
     };
     this.status = (text) => { hint.textContent = text; };
     this.reinvite = makeInvite;
