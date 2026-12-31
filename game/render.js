@@ -5,7 +5,11 @@
 //   mips, wrap addressing; each command one draw group (clip rows + cosine/sine/blend);
 //   effects after the opaque pass with depth test LEQUAL and no depth writes: the first
 //   alpha_count sprites premultiplied-alpha blended, the rest additive; HUD spans last.
-import { OPAQUE_VS, OPAQUE_FS, EFFECT_VS, EFFECT_FS, HUD_VS, HUD_FS } from "./shaders.js";
+// r251: the new look (this.look 0 New, 1 Simple; 2 Classic is the above, unchanged): a sky, the
+// sun's shadows, ground and walls that are not one flat colour, haze; New also smooths the edges
+// (four samples) before the HUD. chads-light.hlir works out its numbers.
+import { OPAQUE_VS, OPAQUE_FS, EFFECT_VS, EFFECT_FS, HUD_VS, HUD_FS, SCENE_VS, SCENE_FS, SHADOW_VS, SHADOW_FS, SKY_VS, SKY_FS } from "./shaders.js";
+import { lightFrame } from "./light.js";
 import { tintTexture, CAST_POSES, COSTUMES } from "./packs.js";
 
 export const FRAME = { HEADER: 48, COMMAND: 84, MAX_COMMANDS: 192, CAST_BASE: 1000 };
@@ -97,6 +101,128 @@ export class ArenaRenderer {
     this.blendVao = gl.createVertexArray();
     gl.bindVertexArray(null);
     this.stats = { commands: 0, draws: 0, triangles: 0, sprites: 0, spans: 0 };
+    this.look = 2;
+  }
+
+  // r251: the new look's shaders and its shadow map of side x side texels (made on first use)
+  sceneParts(side) {
+    const gl = this.gl;
+    if (!this.scene) {
+      const parts = (vs, fs, names) => {
+        const program = compile(gl, vs, fs), out = { program };
+        for (const name of names) out[name] = gl.getUniformLocation(program, name);
+        return out;
+      };
+      this.scene = parts(SCENE_VS, SCENE_FS, ["clip", "actorYaw", "model", "albedo", "shadowMap", "sun", "look", "part"]);
+      this.shadow = parts(SHADOW_VS, SHADOW_FS, ["actorYaw", "model", "sun"]);
+      this.sky = parts(SKY_VS, SKY_FS, ["sky", "look"]);
+      this.skyVao = gl.createVertexArray();
+      this.shadowSide = 0;
+    }
+    if (this.shadowSide !== side) {
+      if (this.shadowMap) { gl.deleteTexture(this.shadowMap); gl.deleteFramebuffer(this.shadowTarget); }
+      this.shadowMap = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.shadowMap);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT32F, side, side);
+      for (const [name, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
+        [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]])
+        gl.texParameteri(gl.TEXTURE_2D, name, value);
+      this.shadowTarget = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowTarget);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shadowMap, 0);
+      gl.drawBuffers([gl.NONE]);
+      gl.readBuffer(gl.NONE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      this.shadowSide = side;
+    }
+  }
+
+  // r251: a target of four samples, the size of the canvas (the effects go to it too), and one of a
+  // single sample between it and the canvas, whose own format is the browser's choice
+  smoothTarget() {
+    const gl = this.gl, w = this.canvas.width, h = this.canvas.height;
+    if (this.smooth && this.smooth.w === w && this.smooth.h === h) return this.smooth.target;
+    if (this.smooth) { gl.deleteFramebuffer(this.smooth.target); gl.deleteRenderbuffer(this.smooth.color); gl.deleteRenderbuffer(this.smooth.depth); gl.deleteFramebuffer(this.smooth.plain); gl.deleteRenderbuffer(this.smooth.one); }
+    const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES)), target = gl.createFramebuffer(), color = gl.createRenderbuffer(), depth = gl.createRenderbuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    for (const [buffer, format, place] of [[color, gl.RGBA8, gl.COLOR_ATTACHMENT0], [depth, gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]]) {
+      gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, place, gl.RENDERBUFFER, buffer);
+    }
+    const plain = gl.createFramebuffer(), one = gl.createRenderbuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, plain);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, one);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, w, h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, one);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    this.smooth = { target, color, depth, plain, one, w, h };
+    return target;
+  }
+
+  // r251: the frame's commands in the new look; false when the light module refuses (then Classic)
+  drawScene(frame, count) {
+    const gl = this.gl, full = this.look === 0, side = full ? 2048 : 1024, light = lightFrame(frame, side);
+    if (!light) return false;
+    this.sceneParts(side);
+    const sun = light.scene.subarray(0, 12), look = light.scene.subarray(24, 48);
+    gl.useProgram(this.shadow.program);
+    gl.uniform4fv(this.shadow.sun, sun);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowTarget);
+    gl.viewport(0, 0, side, side);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(2, 4);
+    this.each(frame, light, this.shadow, null);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, full ? this.smoothTarget() : null);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(this.sky.program);
+    gl.uniform4fv(this.sky.sky, light.scene.subarray(12, 24));
+    gl.uniform4fv(this.sky.look, look);
+    gl.bindVertexArray(this.skyVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(this.scene.program);
+    gl.uniform1i(this.scene.albedo, 0);
+    gl.uniform1i(this.scene.shadowMap, 1);
+    gl.uniform4fv(this.scene.sun, sun);
+    gl.uniform4fv(this.scene.look, look);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.shadowMap);
+    gl.activeTexture(gl.TEXTURE0);
+    this.each(frame, light, this.scene, count);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0);
+    return true;
+  }
+
+  each(frame, light, to, count) {
+    const gl = this.gl;
+    frame.commands.forEach((command, k) => {
+      if (!count && !light.models[13 * k + 12]) return;
+      gl.uniform4f(to.actorYaw, command.cosine, command.sine, command.blend, 0);
+      gl.uniform4fv(to.model, light.models.subarray(13 * k, 13 * k + 12));
+      if (count) {
+        gl.uniform4fv(to.clip, command.matrix);
+        gl.uniform4f(to.part, k === 0 ? 1 : 0, this.look === 0 ? 1 : 0, 1 / this.shadowSide, 0);
+      }
+      const list = this.resolve(command.asset), nextList = command.next !== NO_ASSET ? this.resolve(command.next) : null;
+      if (nextList && (nextList.length !== list.length || command.asset < FRAME.CAST_BASE)) throw new Error("pose blend between different draw lists");
+      for (let i = 0; i < list.length; ++i) {
+        const { mesh, texture } = list[i];
+        if (nextList) {
+          gl.bindVertexArray(this.blendVao);
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ibo);
+          this.attributes(mesh.vbo, nextList[i].mesh.vbo);
+        } else gl.bindVertexArray(mesh.vao);
+        if (count) { gl.bindTexture(gl.TEXTURE_2D, texture); ++count.draws; count.triangles += mesh.indexCount / 3; }
+        gl.drawElements(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_INT, 0);
+      }
+    });
   }
 
   texture(side, rgba) {
@@ -205,12 +331,13 @@ export class ArenaRenderer {
     gl.clearColor(...SKY);
     gl.clearDepth(1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const seen = { draws: 0, triangles: 0 }, newLook = this.look < 2 && !transform && this.drawScene(frame, seen);      // r251
     gl.useProgram(this.opaque);
     gl.uniform1i(this.uAlbedo, 0);
     gl.activeTexture(gl.TEXTURE0);
-    let draws = 0, triangles = 0;
+    let draws = seen.draws, triangles = seen.triangles;
     const clip = new Float32Array(16);
-    for (const command of frame.commands) {
+    if (!newLook) for (const command of frame.commands) {
       const m = transform ? multiply(transform, command.matrix, clip) : command.matrix;
       gl.uniform4fv(this.uClip, m);
       gl.uniform4f(this.uActor, command.cosine, command.sine, command.blend, 0);
@@ -262,6 +389,17 @@ export class ArenaRenderer {
       gl.disable(gl.BLEND);
       gl.depthMask(true);
       gl.depthFunc(gl.LESS);
+    }
+    if (newLook && this.look === 0) {      // r251: the four samples of each point become one
+      const { target, plain, w, h } = this.smooth;
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, target);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, plain);
+      gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, plain);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+      gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
     if (hudCount) {
       gl.disable(gl.DEPTH_TEST);

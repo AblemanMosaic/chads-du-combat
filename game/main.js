@@ -174,6 +174,7 @@ async function boot() {
   visualMeshes = readVisualPack(visual);
   renderer = new ArenaRenderer(canvas, visualMeshes, readCastPack(cast));
   renderer.palette = S.settings && S.settings.colour_blind ? 1 : 0;                   // r241
+  renderer.look = S.settings ? S.settings.graphics : 0;                               // r251
   viewModule = await WebAssembly.compile(modules["world-view"].bytes);
   view = new ViewComposer(viewModule, modules["world-view"].meta);
   hud = new Hud(await WebAssembly.compile(modules["chads-hud-layout"].bytes), modules["chads-hud-layout"].meta);
@@ -282,6 +283,7 @@ function applySettings(changed) {
   if (changed === "all" || changed === "scope") S.scopeFov = s.scope_fov;
   if (changed === "fullscreen") setFullscreen(s.fullscreen);
   if (renderer) renderer.palette = s.colour_blind ? 1 : 0;                            // r241: the teams' colours
+  if (renderer) renderer.look = s.graphics;                                           // r251: New, Simple or Classic
   if (changed === "sound") S.sounds = [];
 }
 function setFullscreen(on) {
@@ -2117,6 +2119,7 @@ window.__play = {
     if (S.current && S.watching) { selectWatch(S.current); setSlot(S.current, S.watchSeat); if (S.prior) setSlot(S.prior, S.watchSeat); }
   },
   quit: () => quitMatch(),
+  graphics(k) { if (k !== undefined) renderer.look = S.settings.graphics = k; return renderer.look; },      // r251
   draw: () => drawFrame(performance.now()),
   start: (o = {}) => play({ kind: o.kind || (o.mode === "arena" ? "battle" : o.mode === "practice" ? "practice" : "battle"),
                             map: Number(o.map ?? params.get("map") ?? 0), teams: o.teams ?? true, ctf: !!o.ctf, low: !!o.low, enemies: true,

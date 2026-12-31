@@ -1,0 +1,16 @@
+{
+ "inputCap": 18456,
+ "outputCap": 20352,
+ "outputBase": 18456,
+ "arenaBase": 38808,
+ "fuel": "600000",
+ "memoryBytes": 39024,
+ "functions": 9,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.r009.candidate",
+ "js_sha256": "cf680d41f7095a3e7274f9e53f84fe23d363ffbaecb26dce2dcc27db34967920",
+ "js_bytes": 11577,
+ "name": "chads-light",
+ "wasm_sha256": "cf680d41f7095a3e7274f9e53f84fe23d363ffbaecb26dce2dcc27db34967920",
+ "hlir_sha256": "60e6d2e46c29e7d604368435c1c22e205b8fe46fe140502b9c44274813e77429"
+}

@@ -66,6 +66,7 @@ export function escRow(page, row, state) {
   v[0] = state.inviting ? 1 : 0; v[1] = state.map;
   // r241: the Video page's field of view, team colours and sound indicator
   v[16] = state.settings.view_fov ?? 65; v[17] = state.settings.colour_blind ? 1 : 0; v[18] = state.settings.sound_indicator ? 1 : 0;
+  v[19] = state.settings.graphics ?? 0;      // r251
   return run(2, page, row, v, [state.digits]);
 }
 export const escHeading = (page) => run(3, page, 0, [], []);

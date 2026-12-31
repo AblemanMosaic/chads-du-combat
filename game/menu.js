@@ -16,9 +16,9 @@ export const PAGE = { Main: 0, Travel: 1, Settings: 2, Video: 3, Controls: 4, Au
 export const NOTICE = { none: 0, alive: 6, occupied: 7 };
 const KEYS = { Enter: 1, NumpadEnter: 1, Escape: 2, Backspace: 3, KeyQ: 4, ArrowUp: 5, KeyW: 5, ArrowDown: 6, KeyS: 6, Space: 7 };
 const SETTINGS = ["fps", "fullscreen", "mouse_x", "mouse_y", "invert_x", "invert_y", "camera", "scope_fov", "scope_sensitivity",
-                  "master_volume", "music_volume", "effects_volume", "view_fov", "colour_blind", "sound_indicator"];   // r241
+                  "master_volume", "music_volume", "effects_volume", "view_fov", "colour_blind", "sound_indicator", "graphics"];   // r241; r251: graphics
 const TRUTHS = new Set(["fullscreen", "invert_x", "invert_y", "colour_blind", "sound_indicator"]);
-const CHANGES = [null, "controls", "fps", "fullscreen", "camera", "scope", "audio", "fov", "palette", "sound"];
+const CHANGES = [null, "controls", "fps", "fullscreen", "camera", "scope", "audio", "fov", "palette", "sound", "graphics"];
 const SIZE = 1904, MENU = 222 * 8;
 
 const files = await shipped("chads-menu");
@@ -61,6 +61,7 @@ export class MatchMenu {
     word(13, s.scope_sensitivity); word(14, s.master_volume); word(15, s.music_volume); word(16, s.effects_volume);
     word(17, this.editSensitivity + 1); word(18, Math.floor(performance.now() / 500) % 2 === 0 ? 1 : 0);
     word(19, s.view_fov); word(20, s.colour_blind ? 1 : 0); word(21, s.sound_indicator ? 1 : 0);      // r241: the Video page's new rows
+    word(22, s.graphics);      // r251: 0 New, 1 Simple, 2 Classic
     word(27, this.editDigits.length);
     for (let k = 0; k < this.editDigits.length; ++k) body.bytes[240 + k] = this.editDigits.charCodeAt(k);
     const m = (k, v) => d.setBigUint64(MENU + 8 * k, BigInt(v), true);
