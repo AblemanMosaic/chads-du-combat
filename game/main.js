@@ -14,6 +14,7 @@ import { fxSprites } from "./fx.js";
 import { Hud } from "./hud.js";
 import { Control, VK, CODE_VK, binds } from "./controls.js";
 import { Pad, MODE as PAD_MODE, KIND as PAD_KIND, REST as PAD_REST } from "./pad.js";      // r243
+import { Touch, FLAG as TOUCH } from "./touch.js";      // r249
 import { Sound, SoundCues, DRY } from "./audio.js";
 import { saveReplay, listReplays, loadReplay, pruneReplays } from "./replays.js";
 import { parseRecord, readFile as readMapFile, fileBytes as mapFileBytes, refusals as mapRefusals, pieces as mapPieces, Arrival as MapArrival, worldMesh } from "./mapfile.js";      // r242: a map from the editor
@@ -117,6 +118,8 @@ const music = new Music();
 S.music = music;
 music.setVolume(S.settings.master_volume, S.settings.music_volume);
 const musicButton = $("music"), ui = $("ui");
+const touch = new Touch($("touch"));      // r249: the on-screen controls (a phone, a tablet)
+S.touch = touch;
 S.inputLog = [];                              // the person's last presses (for the music evidence)
 for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, (e) => {
   S.inputLog.push({ type, at: Math.round(performance.now()), target: e.target && e.target.id || e.target.tagName });
@@ -568,7 +571,12 @@ function drawFrame(now) {
   if (!S.fpsStarted) S.fpsStarted = now;
   if (now - S.fpsStarted >= 500) { S.fps = Math.round(S.fpsFrames * 1000 / (now - S.fpsStarted)); S.fpsFrames = 0; S.fpsStarted = now; }
   pollPad();                                 // r243
-  if (S.phase === "title") { title.draw(now); return; }
+  if (S.phase === "title") {
+    // r249: a panel on a phone has the whole screen (the header is put away) and is drawn larger
+    const small = touch.used && room.h < 500 && room.w > room.h && title.kind !== 0;
+    if (document.body.classList.contains("panel") !== small) { document.body.classList.toggle("panel", small); title.zoom = small ? 1.18 : 1; fitCanvas(); }
+    title.draw(now); return;
+  }
   if (S.phase !== "playing" || !S.current) return;
   const t0 = performance.now();
   const live = S.mode !== "replay";
@@ -677,7 +685,7 @@ function drawFrame(now) {
   const fx = fxSprites(rendered, composed.frame.eye, yaw, pitch, delay, rows) || { count: 0, alphaCount: 0 };
   hud.watchMode = killcam.active ? 3 : !live ? 2 : S.watching ? (watcherPage() || S.elimOut ? WATCHER_HUD_MODE : 1) : 0;
   const aligned = Math.abs(remainder(cam.heading - cam.yaw, TAU)) < .025 && Math.abs(cam.aimPitch - cam.pitch) < .025;
-  const hs = hud.compose(wire, S.mapHud, { link: S.label, menu: S.paused ? 1 : 0, header: S.mouseMode === 2 ? 1 : 0,
+  const hs = hud.compose(wire, S.mapHud, { link: S.label, menu: S.paused ? 1 : 0, touch: touch.used, header: S.mouseMode === 2 ? 1 : 0,
                                           locked: S.mouseMode === 0 ? 1 : 0, aligned: watchView || aligned ? 1 : 0, scope });
   if (!hs) overlay(wire, live);
   const inst = hud.instances(hudBuffer);
@@ -689,6 +697,7 @@ function drawFrame(now) {
   S.metrics.last = { commands: stats.commands, sprites: fx.count, spans: inst.count, viewFuel: view.fuel, hudFuel: hud.fuel,
                      prediction: prediction.calls };
   if (S.metrics.frames % 15 === 0) info();
+  if (S.metrics.frames % 60 === 0) easePicture(now);      // r249
 }
 
 // r238: out in Elimination the watching banner names the teammate followed (who may be a
@@ -839,16 +848,64 @@ function info() {
 }
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
+// r249: on a touch screen a match fills it (the page's header and lines are put away), the title
+// fills what is under the header; `room` is the screen and what a notch takes, for the controls.
+const room = { w: 0, h: 0, left: 0, right: 0, top: 0, bottom: 0 };
+let softness = 1000, softAt = 0;                 // the picture's scale in thousandths (chads-touch command 2)
 function fitCanvas() {
-  const box = $("stage").getBoundingClientRect();
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  document.body.classList.toggle("touch", touch.used);
+  document.body.classList.toggle("play", touch.used && S.phase === "playing");
+  const box = $("stage").getBoundingClientRect(), edge = getComputedStyle($("touch"));
+  // (the page's own size: a phone's innerWidth is larger while anything is wider than the screen)
+  const page = document.documentElement;
+  Object.assign(room, { w: page.clientWidth, h: touch.used ? Math.min(page.clientHeight, window.innerHeight) : window.innerHeight, left: parseFloat(edge.paddingLeft) || 0, right: parseFloat(edge.paddingRight) || 0,
+                        top: parseFloat(edge.paddingTop) || 0, bottom: parseFloat(edge.paddingBottom) || 0 });
+  const full = Math.min(window.devicePixelRatio || 1, 2), ratio = full * softness / 1000;
   let w = box.width, h = (w * H) / W;
-  const room = document.fullscreenElement ? window.innerHeight : window.innerHeight - 70;
-  if (h > room) { h = room; w = (h * W) / H; }
+  const high = document.fullscreenElement || (touch.used && S.phase === "playing") ? room.h
+    : touch.used ? room.h - document.querySelector("header").offsetHeight : window.innerHeight - 70;
+  if (h > high) { h = high; w = (h * W) / H; }
   for (const c of [canvas, titleCanvas, ui]) { c.style.width = `${Math.round(w)}px`; c.style.height = `${Math.round(h)}px`; }
   ui.style.setProperty("--u", `${(Math.round(w) / W).toFixed(4)}px`);
-  titleCanvas.width = Math.round(w * ratio); titleCanvas.height = Math.round(h * ratio);
+  titleCanvas.width = Math.round(w * full); titleCanvas.height = Math.round(h * full);
   if (renderer) renderer.resize(Math.round(w * ratio), Math.round(h * ratio));
+}
+
+// r249: a touch makes this a touch page, a mouse or a key makes it an ordinary one again (a laptop
+// with a touch screen has both).
+function usedTouch(on) {
+  if (touch.used === on) return;
+  touch.used = on;
+  if (on) releaseLock();
+  fitCanvas();
+}
+window.addEventListener("pointerdown", (e) => usedTouch(e.pointerType === "touch"), true);
+window.addEventListener("keydown", (e) => { if (e.isTrusted && !lanScreens.open) usedTouch(false); }, true);
+// r249: a call or another app stops a phone's sound, and only a touch may start it again
+window.addEventListener("pointerup", (e) => {
+  if (e.pointerType === "touch" && S.phase === "playing") for (const s of [sound, music]) if (s && s.ctx && s.ctx.state !== "running" && s.ctx.state !== "closed") s.ctx.resume().catch(() => {});
+}, true);
+if (window.matchMedia && matchMedia("(hover: none) and (pointer: coarse)").matches) touch.used = true;
+// A match on a touch screen: the whole screen, on its side, and it stays lit. Each is asked for
+// and none is needed: an iPhone has no full screen for a page.
+let wholeScreen = false, awake = null;
+async function touchScreen(on) {
+  if (on && touch.used) {
+    try { if (!document.fullscreenElement && $("stage").requestFullscreen) { await $("stage").requestFullscreen(); wholeScreen = true; } } catch { /* not allowed here */ }
+    try { if (wholeScreen) await screen.orientation.lock("landscape"); } catch { /* held as the player holds it */ }
+    try { if (navigator.wakeLock) awake = await navigator.wakeLock.request("screen"); } catch { /* it may dim */ }
+  } else if (!on) {
+    if (awake) { awake.release().catch(() => {}); awake = null; }
+    if (wholeScreen && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    wholeScreen = false;
+  }
+}
+// The picture's sharpness on a slow phone: asked of the module every second while a match is drawn.
+function easePicture(now) {
+  if (!touch.used || S.paused || S.frameMs.length < 40 || document.hidden) return;
+  const mid = (a) => { const s = a.slice(-40).sort((x, y) => x - y); return s[s.length >> 1] * 1000; };
+  const next = touch.ease(softness, mid(S.frameMs), mid(S.composeMs), now - softAt, S.settings.fps);
+  if (next !== softness) { softness = next; softAt = now; S.frameMs = []; fitCanvas(); }
 }
 
 // --- the match menu -------------------------------------------------------------------------
@@ -869,6 +926,7 @@ function closeMenu() {
   if (S.mouseMode === 0 && S.mode !== "replay" && !watcherPage()) takeLock();   // r232: a watcher aims nothing
 }
 function takeLock() {
+  if (touch.used) return;                  // r249: fingers need no pointer lock
   if (document.pointerLockElement === canvas) return;
   try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch { /* needs a gesture */ }
 }
@@ -1004,6 +1062,8 @@ function enterPlay(help) {
   S.startedAt = Date.now();
   titleCanvas.hidden = true;
   showMusicState();
+  document.body.classList.remove("panel");
+  softAt = performance.now(); fitCanvas(); touchScreen(true);      // r249
   music.play("gameplay");                  // native: music.gameplay() for every match and replay
   statusLine.textContent = S.helpText = help;
 }
@@ -1043,6 +1103,7 @@ async function quitMatch(quiet, notice) {
   S.phase = quiet ? "loading" : "title";
   S.current = null; S.paused = false;
   if (!quiet) {
+    touchScreen(false); fitCanvas();      // r249
     title.returned(); titleCanvas.hidden = false;
     if (notice) title.notice = notice;
     statusLine.textContent = notice || say(P.match_saved_as_a_replay);
@@ -1831,12 +1892,44 @@ window.addEventListener("keyup", (e) => {
 const pad = new Pad();
 const PAD_CODES = { 9: "Tab", 13: "Enter", 16: "ShiftLeft", 27: "Escape", 32: "Space", 37: "ArrowLeft", 38: "ArrowUp", 39: "ArrowRight", 40: "ArrowDown",
   65: "KeyA", 68: "KeyD", 69: "KeyE", 70: "KeyF", 72: "KeyH", 81: "KeyQ", 82: "KeyR", 83: "KeyS", 86: "KeyV", 87: "KeyW", 88: "KeyX", 90: "KeyZ", 188: "Comma", 190: "Period" };
+// r249: the fingers (game/touch.js): the pad's readings for pollPad; a slide's turn, a numbered
+// choice and the timeline are carried out here.
+let touchSeek = 0;
+function pollTouch(where) {
+  const shown = touch.used && S.phase === "playing" && !S.paused && !!S.current && !lanScreens.open;
+  touch.show(shown);
+  if (!shown) { touchSeek = 0; return null; }
+  const picks = S.vote ? S.vote.choices.filter((m) => m !== voting.NONE).length : calls.list ? (teamsNow() ? 7 : 2 + 8 * 5) : 0;      // a free for all's list is 6 and 7
+  const box = canvas.getBoundingClientRect();
+  const r = touch.poll({ mode: where, picks, flags: (control.weapon === 4 ? TOUCH.sniper : 0) | (mayCall() ? TOUCH.talk : 0) | (killcam.active ? TOUCH.killcam : 0)
+                                                   | (watcherPage() || S.elimOut ? TOUCH.noSeat : 0) }, room, { x: box.left, y: box.top, w: box.width });
+  if (!r) return null;
+  if (r.pick) typed(`Digit${r.pick}`);
+  if (r.line) { if (r.line !== touchSeek && performance.now() - lastScrub > 120) { lastScrub = performance.now(); touchSeek = r.line; timelineAt(r.line); } }
+  else touchSeek = 0;
+  if (r.dx || r.dy) turn(where, r.dx, r.dy);
+  return r.reading;
+}
+const typed = (code) => { for (const type of ["keydown", "keyup"]) window.dispatchEvent(new KeyboardEvent(type, { code, key: code, cancelable: true })); };
+// The view turned by a pad's stick or a finger's slide, in mouse counts.
+function turn(where, dx, dy) {
+  const s = S.settings;
+  if (where === PAD_MODE.flying) {
+    S.fly.yaw = remainder(S.fly.yaw + dx * 0.0025 * s.mouse_x / 100 * (s.invert_x ? -1 : 1), TAU);
+    S.fly.pitch = Math.max(-1.45, Math.min(1.45, S.fly.pitch - dy * 0.0025 * s.mouse_y / 100 * (s.invert_y ? -1 : 1)));
+    return;
+  }
+  if (S.watching || S.mode === "replay" || !control) return;
+  const scoped = S.rightAim && control.weapon === 4;
+  const sense = (n) => (scoped ? Math.floor(n * s.scope_sensitivity / 100) : n);
+  control.look(dx, dy, sense(s.mouse_x), sense(s.mouse_y), s.invert_x, s.invert_y, true, scoped ? S.scopeFov : 0);
+}
 function pollPad() {
-  if (lanScreens.open || (S.phase !== "title" && !(S.phase === "playing" && S.current))) { pad.forget(); return; }
+  if (lanScreens.open || (S.phase !== "title" && !(S.phase === "playing" && S.current))) { touch.show(false); pad.forget(); return; }
   const flying = S.fly.on && (S.watching || S.mode === "replay") && !killcam.active;
   const where = S.phase === "title" ? PAD_MODE.title : S.paused || S.vote ? PAD_MODE.menu : flying ? PAD_MODE.flying : S.mode === "replay" ? PAD_MODE.replay
     : S.watching || killcam.active ? PAD_MODE.watching : PAD_MODE.playing;
-  const r = pad.poll(where, control ? control.weapon : 0);
+  const r = pad.poll(where, control ? control.weapon : 0, pollTouch(where));
   if (!r) return;
   for (const e of r.events) {
     const talk = e.kind === PAD_KIND.use && (S.talkNear >= 0 || S.talkOpen >= 0);
@@ -1850,16 +1943,7 @@ function pollPad() {
       if (control) control.alt = S.rightAim && control.weapon !== 4;
     }
   }
-  if (!r.dx && !r.dy) return;
-  const s = S.settings;
-  if (where === PAD_MODE.flying) {
-    S.fly.yaw = remainder(S.fly.yaw + r.dx * 0.0025 * s.mouse_x / 100 * (s.invert_x ? -1 : 1), TAU);
-    S.fly.pitch = Math.max(-1.45, Math.min(1.45, S.fly.pitch - r.dy * 0.0025 * s.mouse_y / 100 * (s.invert_y ? -1 : 1)));
-    return;
-  }
-  const scoped = S.rightAim && control.weapon === 4;
-  const sense = (n) => (scoped ? Math.floor(n * s.scope_sensitivity / 100) : n);
-  control.look(r.dx, r.dy, sense(s.mouse_x), sense(s.mouse_y), s.invert_x, s.invert_y, true, scoped ? S.scopeFov : 0);
+  if (r.dx || r.dy) turn(where, r.dx, r.dy);
 }
 // r237: a key as the controls see it after the bindings (0: nothing)
 function boundKey(code) { const raw = CODE_VK[code]; return raw === undefined ? 0 : binds.translate(raw); }
@@ -1988,7 +2072,7 @@ canvas.addEventListener("wheel", (e) => {
   } else S.cameraIndex = Math.max(0, Math.min(4, S.cameraIndex - steps));
 }, { passive: false });
 function neutral() {
-  pad.forget();
+  pad.forget(); touch.forget();
   if (!control) return;
   control.clear(); S.rightAim = S.leftDown = false;
   if (S.phase === "playing" && S.mode === "client") clientSend(null, performance.now());
@@ -1996,9 +2080,13 @@ function neutral() {
     worker.postMessage({ type: "input", controls: controlBytes(control.frame(0, false, false, false)).buffer });
 }
 window.addEventListener("blur", neutral);
-document.addEventListener("visibilitychange", () => { if (document.hidden) neutral(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) neutral();
+  else if (S.phase === "playing" && touch.used) touchScreen(true);      // r249: hidden, a page loses its hold on the screen's light
+});
 window.addEventListener("pagehide", () => { if (S.phase === "playing") persist(false); });
 window.addEventListener("resize", fitCanvas);
+if (window.visualViewport) visualViewport.addEventListener("resize", fitCanvas);      // r249: a phone's bars come and go
 fitCanvas();
 schedule();
 

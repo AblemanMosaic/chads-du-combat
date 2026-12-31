@@ -1,7 +1,10 @@
-# Chads du Combat: Part Deux (browser build)
+# Chads du Combat: Part Deux
 
 **Play:** open this repository's GitHub Pages site and press the music button on the title if you
-want sound from the start.
+want sound from the start. It plays on a computer, and on a phone or tablet with on-screen controls.
+
+**Windows version:** on the [download page](https://github.com/AblemanMosaic/chads-du-combat/releases/latest),
+a zip with nothing to install. It adds the Expedition.
 
 This is the arena of the game, running in your browser on WebAssembly: the title screen, Bot
 Battle, Multiplayer and Replay. The world, the bots, the camera, the HUD and the sound mixer are
@@ -9,7 +12,8 @@ Mosaic modules compiled to WebAssembly by the Mosaic compiler (`BUILD.json` list
 with its sha256). Pages linked from the game's header show the bot brain compiling in the browser,
 a compiler check and a determinism proof against the Windows build.
 
-- **Controls:** press "How to play" in the header. Esc opens the menu; Tab shows match stats.
+- **Controls:** press "How to play" in the header. Esc opens the menu; Tab shows match stats. On a phone,
+  turn it on its side: left thumb moves, right thumb looks, and the rest are buttons.
 - **Multiplayer:** Multiplayer → Host Game makes an invite for each player. Press Copy link and
   send it by any chat or mail; the player opens it, then sends their answer link back, and the host
   opens that in the hosting browser. This works over the internet or on one network, with no

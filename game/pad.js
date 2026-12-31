@@ -44,13 +44,15 @@ export class Pad {
     return { events, dx: Number(o.getBigInt64(8, true)), dy: Number(o.getBigInt64(16, true)) };
   }
   // What the first connected pad did since the last poll, or null with none (what it held is let
-  // go first). A page without the keyboard hears no pad.
-  poll(mode, weapon) {
+  // go first). A page without the keyboard hears no pad. r249: `fingers`, the touch controls'
+  // reading (touch.js), counts when no pad is there.
+  poll(mode, weapon, fingers = null) {
     const now = performance.now(), us = Math.max(0, Math.min(100000, Math.round((now - this.last) * 1000)));
     this.last = now;
     let r = this.test;
     if (!r && document.hasFocus() && navigator.getGamepads)
       for (const pad of navigator.getGamepads()) if (pad && pad.connected && pad.mapping === "standard") { r = reading(pad); break; }
+    if (!r) r = fingers;
     if (!r && !this.state[0] && !this.state[6] && !this.state[7]) return null;
     ++this.polls;
     return this.ask(r || REST, mode, us, Math.max(0, Math.min(6, weapon | 0)));

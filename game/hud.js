@@ -153,7 +153,7 @@ export class Hud {
     const w = wire ? new DataView(wire) : null;
     const slot = w ? w.getUint32(4, true) : 0;
     const local = !!(w && map && w.getUint32(WIRE.PLAYERS_AT + WIRE.PLAYER * slot, true));
-    b[0] = (local ? 1 : 0) | (o.header ? 2 : 0) | (o.locked ? 4 : 0) | (o.aligned ? 8 : 0) | (o.scope ? 16 : 0);
+    b[0] = (local ? 1 : 0) | (o.header ? 2 : 0) | (o.locked ? 4 : 0) | (o.aligned ? 8 : 0) | (o.scope ? 16 : 0) | (o.touch ? 32 : 0);
     if (!local) return;
     b[1] = slot; b[2] = w.getInt32(16, true) < 0 ? 1 : 0;
     const nv = w.getUint32(24, true), ni = w.getUint32(28, true), nr = w.getUint32(32, true);

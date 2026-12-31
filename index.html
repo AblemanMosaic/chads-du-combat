@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover">
 <title>Chads du Combat: Part Deux</title>
 <style>
   html, body { margin: 0; background: #0a1116; color: #e8e4d6; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
@@ -16,9 +16,9 @@
   #logo:hover { background: rgba(255, 255, 255, .08); }
   #howto { padding: 4px 12px; border-color: #2c4350; }
   #howto:hover { border-color: #8fc7e8; background: rgba(143, 199, 232, .10); }
-  #editor { padding: 4px 12px; color: #8fc7e8; text-decoration: none; border: 1px solid #2c4350; border-radius: 4px; }
-  #editor:hover { border-color: #8fc7e8; background: rgba(143, 199, 232, .10); }
-  #editor:focus-visible { outline: 3px solid #5bd9de; outline-offset: 2px; }
+  #editor, #windows { padding: 4px 12px; color: #8fc7e8; text-decoration: none; border: 1px solid #2c4350; border-radius: 4px; }
+  #editor:hover, #windows:hover { border-color: #8fc7e8; background: rgba(143, 199, 232, .10); }
+  #editor:focus-visible, #windows:focus-visible { outline: 3px solid #5bd9de; outline-offset: 2px; }
   header #build { color: #6f8290; font: 12px/1.4 ui-monospace, Consolas, monospace; white-space: nowrap; }
   @media (max-width: 560px) { header #build { display: none; } }
   /* The About and How to play boxes. */
@@ -42,7 +42,7 @@
                         background: #ffb455; color: #101820; border: 2px solid #ffb455; border-radius: 0; }
   dialog.sheet .close:hover { background: #ffc979; border-color: #ffc979; }
   dialog.sheet .close:focus-visible { outline: 3px solid #5bd9de; outline-offset: 2px; }
-  #stage { position: relative; width: 100%; display: flex; justify-content: center; background: #0a1116; }
+  #stage { position: relative; width: 100%; display: flex; justify-content: center; background: #0a1116; overflow: hidden; }
   #stage:fullscreen { align-items: center; }
   canvas { display: block; }
   #view { background: #0a1116; cursor: crosshair; }
@@ -96,7 +96,7 @@
   #ui .modal button:focus-visible { outline: 3px solid #5bd9de; outline-offset: 2px; }
   #ui .modal button:disabled { opacity: .55; cursor: default; }
   #ui .modal .buttons { display: flex; gap: calc(var(--u) * 24); margin: calc(var(--u) * 6) 0; }
-  #ui .modal .buttons button { flex: 0 0 calc(var(--u) * 260); }
+  #ui .modal .buttons button { flex: 1 1 0; max-width: calc(var(--u) * 260); }      /* r249: three fit too (Back was cut off) */
   #ui .modal .hint { margin: 0; color: #ffb455; font-size: calc(var(--u) * 20); min-height: 2.5em; }
   /* r245: signed invites: the question panel, who can join, a player's Remove */
   #ui .modal.ask { height: auto; top: calc(var(--u) * 130); background: #0a141c; }
@@ -121,6 +121,36 @@
   #ui .modal button.small { padding: calc(var(--u) * 2) calc(var(--u) * 8); background: transparent; color: #fff1d6; border: 1px solid #d89a49; margin-left: calc(var(--u) * 6); }
   #ui .modal .keys { margin: auto 0 0; padding: 0; color: #ced6d3; font-size: calc(var(--u) * 18); }
   #ui .modal .players { color: #ced6d3; font-size: calc(var(--u) * 18); min-height: 1.3em; }
+  /* r249: phones and tablets: the layer the on-screen controls are drawn on, a match over the whole
+     screen, and the code screens at a size fingers and eyes can use */
+  #touch { position: fixed; inset: 0; z-index: 5; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+           padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  #touch[hidden] { display: none; }
+  #touch canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  #turn { display: none; }
+  body.touch { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+  body.touch #view, body.touch #title, body.touch #music { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  body.touch header { padding: 2px max(10px, env(safe-area-inset-right)) 2px max(10px, env(safe-area-inset-left)); }
+  body.touch #info { display: none; }
+  body.touch #status { position: fixed; left: env(safe-area-inset-left); bottom: 0; font-size: 11px; background: rgba(10, 17, 22, .8); pointer-events: none; }
+  body.panel header { display: none; }
+  body.play { overflow: hidden; }
+  body.play header, body.play #status { display: none; }
+  body.play #stage { position: fixed; inset: 0; align-items: center; }
+  body.play #ui { top: 50%; transform: translate(-50%, -50%); }
+  @media (max-height: 560px), (max-width: 700px) {
+    body.touch #editor, body.touch #windows, body.touch #build { display: none; }
+    body.touch #ui .modal { --u: .8px; position: fixed; left: 50%; top: 0; bottom: 0; transform: translateX(-50%); width: min(100%, 640px); height: auto; overflow: auto; background: #0a141c; }
+    body.touch #ui:has(> :not([hidden]) .modal) { transform: none; left: 0; top: 0; width: 100% !important; height: 100% !important; position: fixed; z-index: 6; }
+    body.touch #ui .modal > * { flex-shrink: 0; }
+    body.touch #ui .modal button { min-height: 36px; }
+    body.touch #ui .modal .buttons button { flex: 1 1 auto; }
+    body.touch #ui .modal textarea, body.touch #ui .modal input { font-size: 16px; }
+  }
+  @media (orientation: portrait) and (max-width: 700px) {
+    body.touch #turn { display: block; position: fixed; z-index: 4; left: 50%; top: 12vh; transform: translateX(-50%); width: max-content; max-width: 90vw;
+                       padding: 10px 18px; background: #0d1820; border: 2px solid #d89a49; border-radius: 6px; color: #fff1d6; font-size: 16px; text-align: center; pointer-events: none; }
+  }
   #ui .modal .answer { display: flex; flex-direction: column; gap: calc(var(--u) * 6); }
 </style>
 </head>
@@ -129,6 +159,7 @@
   <button id="logo" type="button" aria-label="About this game" title="About"><img src="assets/ableman-mosaic-sun-64.png" alt="Ableman Mosaic" width="30" height="30"></button>
   <h1>CHADS DU COMBAT: PART DEUX</h1>
   <span class="gap"></span>
+  <a id="windows" href="https://github.com/AblemanMosaic/chads-du-combat/releases/latest" target="_blank" rel="noopener">Windows version</a>
   <a id="editor" href="editor.html">Map editor</a>
   <button id="howto" type="button">How to play</button>
   <span id="build"></span>
@@ -151,7 +182,9 @@
       </svg>
     </button>
   </div>
+  <div id="touch" hidden><canvas></canvas></div>
 </div>
+<div id="turn">Turn your phone on its side to play</div>
 <div id="status">Loading...</div>
 <div id="info"></div>
 <dialog id="about" class="sheet" aria-labelledby="about-name">
@@ -204,6 +237,19 @@
     <dt>F11</dt><dd>fullscreen</dd>
     <dt>Esc</dt><dd>menu</dd>
   </dl>
+  <h3>Phone and tablet</h3>
+  <dl>
+    <dt>Left thumb</dt><dd>touch anywhere on the left and slide to move; push past the ring to sprint</dd>
+    <dt>Right thumb</dt><dd>slide to look; FIRE, ALT and JUMP also turn the view when you slide on them</dd>
+    <dt>JUMP</dt><dd>jump; hold for the jetpack</dd>
+    <dt>SCOPE</dt><dd>with the sniper rifle: tap for the scope, tap again to put it away</dd>
+    <dt>PREV NEXT</dt><dd>weapon before / after; the player to watch</dd>
+    <dt>TALK / PING</dt><dd>quick messages, then tap a number / mark the place you look at</dd>
+    <dt>Speed of looking</dt><dd>Settings, Controls: mouse sensitivity</dd>
+  </dl>
+  <p>Play with the phone on its side. The picture gets softer by itself if the phone is slow. On an iPhone, add the page
+  to the Home Screen to play without the browser's bars. To host for others, use a computer if you can: a phone pauses
+  the game, and everyone's match with it, while you are in another app.</p>
   <h3>Gamepad</h3>
   <dl>
     <dt>Left stick</dt><dd>move; press it to sprint</dd>
@@ -255,6 +301,11 @@
   the map, and its replay keeps it. The Windows game plays an exported file too: drop it on the
   game's title, and drop it again to go back to the game's own maps. Players on a version before
   r244 cannot join a match on an edited map.</p>
+  <h3>Windows version</h3>
+  <p>The Windows game adds the Expedition. Get the zip from the
+  <a href="https://github.com/AblemanMosaic/chads-du-combat/releases/latest" target="_blank" rel="noopener">download page</a>, take the
+  whole folder out of it and start ChadsOfCombat.exe; there is nothing to install. It isn't signed, so Windows may say
+  it protected your PC: choose More info, then Run anyway, if the zip came from that page.</p>
   <button class="close" type="button" data-close>Close</button>
 </dialog>
 <script src="game/boot.js"></script>

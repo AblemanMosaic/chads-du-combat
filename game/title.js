@@ -299,6 +299,10 @@ export class Title {
     this.loading = false;
   }
 
+  // r249: on a phone a panel is drawn larger, about its own middle (the module's 260..940 x 70..635).
+  // Where a finger is in the module's pixels:
+  unzoomed(x, y) { const z = this.kind ? this.zoom || 1 : 1; return [600 + (x - 600) / z, 352.5 + (y - 352.5) / z]; }
+
   // --- input (title_proc) ---------------------------------------------------------------------
   keydown(e) {
     if (this.closing) { this.closing = false; this.started = performance.now(); return true; }
@@ -309,10 +313,12 @@ export class Title {
     if (this.closing) { this.closing = false; this.started = performance.now(); return; }
     if (this.loading) return;
     if (button === 2) return;
+    [x, y] = this.unzoomed(x, y);
     this.run(2, 0, 0, 0, x, y);      // the native window drags from the title's own rows; a page cannot move its window
   }
   mouseup(x, y, button) {
     if (button !== 2 || this.loading) return;
+    [x, y] = this.unzoomed(x, y);
     this.run(3, 0, 0, 0, x, y);
   }
 
@@ -334,6 +340,8 @@ export class Title {
     const bitmap = this.reel.frame(index);
     if (bitmap) { c.imageSmoothingEnabled = true; c.drawImage(bitmap, 0, 0, W, H); }
     else fillRect(c, [0, 0, W, H], 0x0A1116);
+    const z = this.kind ? this.zoom || 1 : 1;
+    if (z !== 1) c.setTransform(this.canvas.width / W * z, 0, 0, this.canvas.height / H * z, this.canvas.width / W * 600 * (1 - z), this.canvas.height / H * 352.5 * (1 - z));
     this.run(4);                     // the title's words, its rows or the panel in front
     if (this.loading) {
       const seconds = (now - this.loadingStarted) / 1000;

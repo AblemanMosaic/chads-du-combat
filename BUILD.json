@@ -1,8 +1,8 @@
 {
  "schema": "chads.web-game.build.v1",
  "build": {
-  "id": "0ecd9f02",
-  "label": "r248"
+  "id": "2f444e11",
+  "label": "r249"
  },
  "license": "All rights reserved (LICENSE.txt)",
  "local_only": true,
@@ -36,9 +36,9 @@
    "memory_bytes": 6411808
   },
   "chads-hud-layout": {
-   "hlir_sha256": "44501bdc3f74c870a4abe0403259b73cc34501238d98ad3e330e9d4373ab73f1",
-   "wasm_bytes": 13674,
-   "wasm_sha256": "1b555e6771b286b7d14a60b36cd78838027a3cff3fbd222d85d118a07457dd1e",
+   "hlir_sha256": "64a37b9e02fb7f0d66461bd3823b3a69ef73e97471b8e96de9897d3e830d1e87",
+   "wasm_bytes": 13860,
+   "wasm_sha256": "ad3a191616edd4606116a9c647a118a4237b5d53c7b0e1a76ff9039c2c7f40fc",
    "r003_equals_js_target": true,
    "fuel": "2000000",
    "memory_bytes": 37512
@@ -195,6 +195,14 @@
    "fuel": "20000",
    "memory_bytes": 752
   },
+  "chads-touch": {
+   "hlir_sha256": "0479b1b9250141fdfa2d9ec10685cbb1e8bb52baaf77512613a783711275b66a",
+   "wasm_bytes": 13441,
+   "wasm_sha256": "18e5ee7cc2cd60d0c549e3891af512d279bed7cb4bd3e0eee5efd5dae55379dc",
+   "r003_equals_js_target": true,
+   "fuel": "60000",
+   "memory_bytes": 3448
+  },
   "chads-talk": {
    "hlir_sha256": "5b652b4082f3dae5fcb031ff724e94916468f76d1116ccaf2d94438102690057",
    "wasm_bytes": 17730,
@@ -265,7 +273,7 @@
   "native_jpeg_bytes_mean": 45715,
   "web_jpeg_bytes_mean": 24573
  },
- "total_bytes": 52018479,
+ "total_bytes": 52050147,
  "files": [
   {
    "file": "assets/ableman-mosaic-sun-320.png",
@@ -534,8 +542,8 @@
   },
   {
    "file": "game/hud.js",
-   "bytes": 14721,
-   "sha256": "0f3ec427f7fcc17dc0bfd8d7335276d044932505c3529c1289bf9fc0aa63746b"
+   "bytes": 14742,
+   "sha256": "bb7e9f9b4e243893a0b1f4caea7509a0fce2f5080a381c2ff2b480716f162504"
   },
   {
    "file": "game/keys.js",
@@ -559,8 +567,8 @@
   },
   {
    "file": "game/main.js",
-   "bytes": 123346,
-   "sha256": "5dea46e279641e2247b57dc64ff7d6b226da84583c79e68f5221af165b3d8ecb"
+   "bytes": 129469,
+   "sha256": "0be66e9b2d70f006f2c1f0855c507a124aab8bc1f7f0b92620edbb7b02a3a089"
   },
   {
    "file": "game/mapfile.js",
@@ -594,8 +602,8 @@
   },
   {
    "file": "game/pad.js",
-   "bytes": 3437,
-   "sha256": "598769345f5aea21006807578ad3cd5bca480647da7fbdac39b2b098de162391"
+   "bytes": 3569,
+   "sha256": "ff0b80632823beddf40e2693c47b3bd0b99bcd13e54f9a77acc8ffd6ccaf0650"
   },
   {
    "file": "game/phrase-ids.js",
@@ -654,8 +662,13 @@
   },
   {
    "file": "game/title.js",
-   "bytes": 23161,
-   "sha256": "6f8b6e1601ba0b1d4eeeef878dce3bbce2fe9584944b14bb59d56abf2875bf94"
+   "bytes": 23719,
+   "sha256": "eb9f78be8fa480d24317f3192d8ebb6b0953d4ee859eb159bb54b5100a6c60dc"
+  },
+  {
+   "file": "game/touch.js",
+   "bytes": 6227,
+   "sha256": "cfafcca5b409f6209f336658c034b20bac2ffd53f434965a3e21f656fb0424c4"
   },
   {
    "file": "game/uitext.js",
@@ -679,8 +692,8 @@
   },
   {
    "file": "index.html",
-   "bytes": 18327,
-   "sha256": "a48184deab6ce54f68447260825c21c1a9513b01cf86ddeb3fa9c1cd63c8be18"
+   "bytes": 22810,
+   "sha256": "2b880d0977689ab0e9172e566d5eb540600a39d81f670ec1de013eb8d20536e5"
   },
   {
    "file": "LICENSE.txt",
@@ -750,12 +763,12 @@
   {
    "file": "modules/chads-hud-layout.json",
    "bytes": 509,
-   "sha256": "2e96c57f4aa2b55788fe6cf68d7be252ae6e084872d75a541cde6c3703c2dcbd"
+   "sha256": "3f69be78d3ca7588dcb3e6b9d0a8e95278f99fa03f1487add7ed550ed000ec12"
   },
   {
    "file": "modules/chads-hud-layout.wasm",
-   "bytes": 13674,
-   "sha256": "1b555e6771b286b7d14a60b36cd78838027a3cff3fbd222d85d118a07457dd1e"
+   "bytes": 13860,
+   "sha256": "ad3a191616edd4606116a9c647a118a4237b5d53c7b0e1a76ff9039c2c7f40fc"
   },
   {
    "file": "modules/chads-hud-text.bindings.json",
@@ -966,6 +979,16 @@
    "file": "modules/chads-title.wasm",
    "bytes": 47160,
    "sha256": "8cd46ca1d436e2610db03e63776fbef95beaf903d292e07a979c5f95958ebbf1"
+  },
+  {
+   "file": "modules/chads-touch.json",
+   "bytes": 497,
+   "sha256": "34e15cf60964f751736344957b3cbf456615e2618b57a066d9e5d0d758ccefba"
+  },
+  {
+   "file": "modules/chads-touch.wasm",
+   "bytes": 13441,
+   "sha256": "18e5ee7cc2cd60d0c549e3891af512d279bed7cb4bd3e0eee5efd5dae55379dc"
   },
   {
    "file": "modules/chads-ui-text.bindings.json",

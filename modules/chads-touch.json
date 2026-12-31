@@ -1,0 +1,16 @@
+{
+ "inputCap": 704,
+ "outputCap": 1232,
+ "outputBase": 704,
+ "arenaBase": 1936,
+ "fuel": "60000",
+ "memoryBytes": 3448,
+ "functions": 25,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.r009.candidate",
+ "js_sha256": "18e5ee7cc2cd60d0c549e3891af512d279bed7cb4bd3e0eee5efd5dae55379dc",
+ "js_bytes": 13441,
+ "name": "chads-touch",
+ "wasm_sha256": "18e5ee7cc2cd60d0c549e3891af512d279bed7cb4bd3e0eee5efd5dae55379dc",
+ "hlir_sha256": "0479b1b9250141fdfa2d9ec10685cbb1e8bb52baaf77512613a783711275b66a"
+}
