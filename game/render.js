@@ -145,6 +145,14 @@ export class ArenaRenderer {
     return mesh;
   }
 
+  // r244: the mesh at `index` with other vertices and corners (a map put on or taken off)
+  replaceMesh(index, record) {
+    const gl = this.gl, old = this.meshes[index];
+    gl.deleteVertexArray(old.vao); gl.deleteBuffer(old.vbo); gl.deleteBuffer(old.ibo);
+    this.mesh(record);
+    Object.assign(old, this.meshes.pop());
+  }
+
   attributes(vbo, nextVbo) {
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);

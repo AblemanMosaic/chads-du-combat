@@ -1,18 +1,32 @@
-// r242: a map record (one world of arena-worlds.pack, as build_world_pack.py writes it and
-// world-geo.hlir's geo_load reads it) as an object to edit, and back to the same bytes.
-//   header  16 key, 32 name, half, ceiling, minimum y, shot range (f64), then nine u32 counts:
-//           terrain resolution, blocks, solids, spawns (4), ribbons, pines, water, vehicles, overview
-//   blocks  x0 z0 x1 z1 height bottom (f64), colour u32, solid u8, 3 pad       56 bytes each
-//           (height is the top's y: a block stands from bottom to height; a few shipped
-//           decorations, never solid, have them the other way round)
-//   solids  block index u32;  spawns x z yaw f64;  terrain (res + 1)^2 heights f64
-//   ribbons start, end (x y z), width f64 + colour u32 + 4 pad;  pines x z bottom radius;
-//   water x z surface radius;  vehicles kind u32 + 4 pad, x z yaw
-//   overview block index u32 (the HUD map's boxes)
-// A file of the editor is "CHADSMAP", the base map's number (u32) and the record.
+// r244: map records and map files (world records as build_world_pack.py writes them) as objects to
+// edit, and back.  The rules -- where a record's parts are, how one is written, what is wrong
+// with a map, which map a match may be played on, a box's corners -- are the Mosaic module
+// chads-mapfile (windows/arena-native/chads-mapfile.hlir), the one the Windows game runs; its
+// header describes the bytes.  This file only turns bytes into the editor's objects and back,
+// and the module's numbers into words.
+import { MosaicInstance } from "../engine/mosaic.js";
+import { shipped } from "./shipped.js";
+const files = await shipped("chads-mapfile");
+const body = new MosaicInstance(files.module, files.meta);
 export const LIMITS = { blocks: 4096, spawns: 4, nameBytes: 31, keyBytes: 15 };
 export const FILE_MAGIC = "CHADSMAP";
+const NONE = 0xffffffff, HEAD = 116, BLOCK = 56;
+const REFUSED = { 1: "map record too short", 2: "a map has four spawns", 3: "map record length", 4: "the map has too much of something",
+                  5: "the map lists a block it does not have", 6: "name too long", 7: "not a Chads map file", 8: "unknown base map",
+                  9: "the map changes something the editor cannot", 10: "the map has problems", 11: "the map's name is not text", 13: "the map came in the wrong pieces" };
 
+// One run: command words, then bytes at `at`; a view of the output, valid until the next run.
+function ask(command, at = 8, ...parts) {
+  let to = at;
+  for (const p of parts) { if (to + p.length > body.inputCap) return null; body.bytes.set(p, to); to += p.length; body.bytes.fill(0, to, Math.min(body.inputCap, to + 7)); }
+  command.forEach((x, i) => (typeof x === "bigint" ? body.data.setBigUint64(8 * i, x, true) : body.data.setFloat64(8 * i, x, true)));
+  const r = body.runLength(to);
+  if (r.halt) throw new Error(`map rules refused (${r.halt})`);
+  return new DataView(body.bytes.buffer, body.outputBase, r.length);
+}
+const word = (v, k) => Number(v.getBigUint64(8 * k, true));
+const refuse = (status) => { throw new Error(REFUSED[status] || `map refused (${status})`); };
+const bytesOf = (x) => (x instanceof Uint8Array ? x : new Uint8Array(x));
 const text = (u8, from, length) => {
   let end = from;
   while (end < from + length && u8[end]) ++end;
@@ -20,119 +34,134 @@ const text = (u8, from, length) => {
 };
 
 export function parseRecord(record) {
-  const u8 = record instanceof Uint8Array ? record : new Uint8Array(record);
-  const v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-  if (u8.length < 116) throw new Error("map record too short");
-  const c = [];
-  for (let i = 0; i < 9; ++i) c.push(v.getUint32(80 + 4 * i, true));
-  const [res, nBlocks, nSolids, nSpawns, nRibbons, nPines, nWater, nVehicles, nOverview] = c;
-  if (nSpawns !== 4) throw new Error("a map has four spawns");
-  const map = {
-    key: text(u8, 0, 16), name: text(u8, 16, 32),
-    half: v.getFloat64(48, true), ceiling: v.getFloat64(56, true), minimumY: v.getFloat64(64, true), range: v.getFloat64(72, true),
-    resolution: res, blocks: [], spawns: [], terrain: null, ribbons: [], pines: [], water: [], vehicles: [],
+  const u8 = bytesOf(record), v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const answer = ask([1n], 8, u8);
+  if (!answer) refuse(4);
+  if (word(answer, 0)) refuse(word(answer, 0));
+  const [atBlocks, atSolids, atSpawns, atTerrain, atRibbons, atPines, atWater, atVehicles, atOverview] = Array.from({ length: 9 }, (_, i) => word(answer, 1 + i));
+  const f = (at, n) => Array.from({ length: n }, (_, i) => v.getFloat64(at + 8 * i, true));
+  const rows = (from, to, size, read) => Array.from({ length: (to - from) / size }, (_, i) => read(from + size * i));
+  const blocks = rows(atBlocks, atSolids, BLOCK, (at) => {
+    const [x0, z0, x1, z1, height, bottom] = f(at, 6);
+    return { x0, z0, x1, z1, height, bottom, color: v.getUint32(at + 48, true), solid: u8[at + 52] !== 0, overview: false, listedSolid: false };
+  });
+  const listed = (from, to, flag) => rows(from, to, 4, (at) => { const b = blocks[v.getUint32(at, true)]; b[flag] = true; return b; });
+  const [half, ceiling, minimumY, range] = f(48, 4), resolution = v.getUint32(80, true);
+  return {
+    key: text(u8, 0, 16), name: text(u8, 16, 32), half, ceiling, minimumY, range, resolution, blocks,
+    solidOrder: listed(atSolids, atSpawns, "listedSolid"), spawns: rows(atSpawns, atTerrain, 24, (at) => f(at, 3)),
+    terrain: resolution ? Float64Array.from(f(atTerrain, (atRibbons - atTerrain) / 8)) : null,
+    ribbons: rows(atRibbons, atPines, 64, (at) => ({ start: f(at, 3), end: f(at + 24, 3), width: v.getFloat64(at + 48, true), color: v.getUint32(at + 56, true) })),
+    pines: rows(atPines, atWater, 32, (at) => f(at, 4)), water: rows(atWater, atVehicles, 32, (at) => f(at, 4)),
+    vehicles: rows(atVehicles, atOverview, 32, (at) => ({ kind: v.getUint32(at, true), at: f(at + 8, 3) })),
+    overviewOrder: listed(atOverview, u8.length, "overview"),
   };
-  let at = 116;
-  const f = () => { const x = v.getFloat64(at, true); at += 8; return x; };
-  const u = () => { const x = v.getUint32(at, true); at += 4; return x; };
-  for (let i = 0; i < nBlocks; ++i) {
-    const b = { x0: f(), z0: f(), x1: f(), z1: f(), height: f(), bottom: f(), color: u(), solid: false, overview: false };
-    b.solid = u8[at] !== 0; at += 4;
-    map.blocks.push(b);
-  }
-  // solids: what the game collides with (Depot lists one block not flagged solid); kept in order
-  map.blocks.forEach((b) => { b.listedSolid = false; });
-  map.solidOrder = [];
-  for (let i = 0; i < nSolids; ++i) { const k = u(); map.solidOrder.push(map.blocks[k]); if (map.blocks[k]) map.blocks[k].listedSolid = true; }
-  for (let i = 0; i < nSpawns; ++i) map.spawns.push([f(), f(), f()]);
-  if (res) { map.terrain = new Float64Array((res + 1) ** 2); for (let i = 0; i < map.terrain.length; ++i) map.terrain[i] = f(); }
-  for (let i = 0; i < nRibbons; ++i) { const r = [f(), f(), f(), f(), f(), f(), f()]; const color = u(); at += 4; map.ribbons.push({ start: r.slice(0, 3), end: r.slice(3, 6), width: r[6], color }); }
-  for (let i = 0; i < nPines; ++i) map.pines.push([f(), f(), f(), f()]);
-  for (let i = 0; i < nWater; ++i) map.water.push([f(), f(), f(), f()]);
-  for (let i = 0; i < nVehicles; ++i) { const kind = u(); at += 4; map.vehicles.push({ kind, at: [f(), f(), f()] }); }
-  map.overviewOrder = [];
-  for (let i = 0; i < nOverview; ++i) { const k = u(); map.overviewOrder.push(map.blocks[k]); if (map.blocks[k]) map.blocks[k].overview = true; }
-  if (at !== u8.length) throw new Error("map record length");
-  return map;
 }
 
-// The record's bytes. Solids: the blocks listed solid (their order kept); overview: the blocks
-// on the HUD map, in the base map's order then the new ones in block order.
-export function encodeRecord(map) {
-  const blocks = map.blocks;
-  const index = new Map(blocks.map((b, i) => [b, i]));
-  const solids = (map.solidOrder || []).filter((b) => index.has(b) && b.listedSolid).map((b) => index.get(b));
-  const solidSeen = new Set(solids);
-  blocks.forEach((b, i) => { if (b.listedSolid && !solidSeen.has(i)) solids.push(i); });
-  const overview = (map.overviewOrder || []).filter((b) => index.has(b) && b.overview).map((b) => index.get(b));
-  const seen = new Set(overview);
-  blocks.forEach((b, i) => { if (b.overview && !seen.has(i)) overview.push(i); });
-  const res = map.terrain ? map.resolution : 0;
-  const size = 116 + blocks.length * 56 + solids.length * 4 + map.spawns.length * 24 + (res ? (res + 1) ** 2 * 8 : 0)
-    + map.ribbons.length * 64 + map.pines.length * 32 + map.water.length * 32 + map.vehicles.length * 32 + overview.length * 4;
-  const u8 = new Uint8Array(size), v = new DataView(u8.buffer);
-  const put = (s, from, length) => { const b = new TextEncoder().encode(s); if (b.length >= length) throw new Error("name too long"); u8.set(b, from); };
-  put(map.key, 0, 16); put(map.name, 16, 32);
-  v.setFloat64(48, map.half, true); v.setFloat64(56, map.ceiling, true); v.setFloat64(64, map.minimumY, true); v.setFloat64(72, map.range, true);
-  [res, blocks.length, solids.length, map.spawns.length, map.ribbons.length, map.pines.length, map.water.length, map.vehicles.length, overview.length]
-    .forEach((n, i) => v.setUint32(80 + 4 * i, n, true));
-  let at = 116;
-  const f = (x) => { v.setFloat64(at, x, true); at += 8; };
-  const w = (x) => { v.setUint32(at, x >>> 0, true); at += 4; };
-  for (const b of blocks) { f(b.x0); f(b.z0); f(b.x1); f(b.z1); f(b.height); f(b.bottom); w(b.color); u8[at] = b.solid ? 1 : 0; at += 4; }
-  for (const i of solids) w(i);
-  for (const s of map.spawns) { f(s[0]); f(s[1]); f(s[2]); }
-  if (res) for (const h of map.terrain) f(h);
+// The editor's object as the module's draft: a record whose blocks carry their flags and whose
+// lists are the order to keep; and the name's length in bytes.
+function draft(map) {
+  const blocks = map.blocks, index = new Map(blocks.map((b, i) => [b, i]));
+  const order = (list) => (list || []).map((b) => index.get(b) ?? NONE);
+  const solids = order(map.solidOrder), overview = order(map.overviewOrder), res = map.terrain ? map.resolution : 0;
+  const u8 = new Uint8Array(HEAD + blocks.length * BLOCK + solids.length * 4 + map.spawns.length * 24 + (res ? map.terrain.length * 8 : 0)
+    + map.ribbons.length * 64 + map.pines.length * 32 + map.water.length * 32 + map.vehicles.length * 32 + overview.length * 4), v = new DataView(u8.buffer);
+  const name = new TextEncoder().encode(map.name);
+  u8.set(new TextEncoder().encode(map.key).subarray(0, 15), 0); u8.set(name.subarray(0, 32), 16);
+  let at = 48;
+  const f = (x) => { v.setFloat64(at, x, true); at += 8; }, w = (x) => { v.setUint32(at, x >>> 0, true); at += 4; };
+  [map.half, map.ceiling, map.minimumY, map.range].forEach(f);
+  [res, blocks.length, solids.length, map.spawns.length, map.ribbons.length, map.pines.length, map.water.length, map.vehicles.length, overview.length].forEach(w);
+  for (const b of blocks) {
+    f(b.x0); f(b.z0); f(b.x1); f(b.z1); f(b.height); f(b.bottom); w(b.color);
+    u8[at] = b.solid ? 1 : 0; u8[at + 1] = b.listedSolid ? 1 : 0; u8[at + 2] = b.overview ? 1 : 0; at += 4;
+  }
+  solids.forEach(w);
+  for (const s of map.spawns) s.forEach(f);
+  if (res) map.terrain.forEach(f);
   for (const r of map.ribbons) { r.start.forEach(f); r.end.forEach(f); f(r.width); w(r.color); at += 4; }
   for (const p of map.pines) p.forEach(f);
   for (const p of map.water) p.forEach(f);
   for (const x of map.vehicles) { w(x.kind); at += 4; x.at.forEach(f); }
-  for (const i of overview) w(i);
-  return u8;
+  overview.forEach(w);
+  return [BigInt(name.length), u8];
+}
+
+// The record's bytes: the solid and overview lists keep their order, new blocks follow.
+export function encodeRecord(map) {
+  const [name, bytes] = draft(map), answer = ask([2n, name], 16, bytes);
+  if (!answer) refuse(4);
+  if (word(answer, 0)) refuse(word(answer, 0));
+  return new Uint8Array(answer.buffer, answer.byteOffset + 8, answer.byteLength - 8).slice();
 }
 
 // The ground's height at (x, z): the terrain grid (bilinear) or 0.
 export function groundAt(map, x, z) {
   if (!map.terrain) return 0;
-  const n = map.resolution, step = (2 * map.half) / n;
-  const gx = Math.min(n - 1e-9, Math.max(0, (x + map.half) / step)), gz = Math.min(n - 1e-9, Math.max(0, (z + map.half) / step));
-  const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, at = (a, b) => map.terrain[b * (n + 1) + a];
-  return (at(i, j) * (1 - fx) + at(i + 1, j) * fx) * (1 - fz) + (at(i, j + 1) * (1 - fx) + at(i + 1, j + 1) * fx) * fz;
+  const t = map.terrain;
+  return ask([4n, BigInt(map.resolution), map.half, x, z], 40, new Uint8Array(t.buffer, t.byteOffset, t.byteLength)).getFloat64(8, true);
 }
 
+const problemWords = (answer, blocks) => Array.from({ length: word(answer, 1) }, (_, i) => {
+  const kind = word(answer, 2 + 3 * i), n = word(answer, 3 + 3 * i), other = word(answer, 4 + 3 * i);
+  return kind === 1 ? `At most ${LIMITS.blocks} blocks (this map has ${n}).` : kind === 2 ? "The map needs a name." : kind === 3 ? "The name is too long."
+    : kind === 4 ? `Block ${n} has a value that is not a number.` : kind === 5 ? `Block ${n} has no area.` : kind === 6 ? `Block ${n}: its top is not above its bottom.`
+    : kind === 7 ? `Spawn ${n} is outside the map.` : kind === 8 ? `Spawn ${n} stands inside block ${other}.` : kind === 9 ? `Spawn ${n} has a value that is not a number.`
+    : `The map is too big: ${n} bytes, at most 200000 (fewer blocks).`;
+});
 // What would stop the game taking the map, in words ([] when none).
 export function problems(map) {
-  const out = [];
-  if (map.blocks.length > LIMITS.blocks) out.push(`At most ${LIMITS.blocks} blocks (this map has ${map.blocks.length}).`);
-  if (!map.name.trim()) out.push("The map needs a name.");
-  if (new TextEncoder().encode(map.name).length > LIMITS.nameBytes) out.push("The name is too long.");
-  map.blocks.forEach((b, i) => {
-    if (![b.x0, b.z0, b.x1, b.z1, b.height, b.bottom].every(Number.isFinite)) out.push(`Block ${i + 1} has a value that is not a number.`);
-    else if (!(b.x1 > b.x0 && b.z1 > b.z0)) out.push(`Block ${i + 1} has no area.`);
-    else if (b.listedSolid && !(b.height > b.bottom)) out.push(`Block ${i + 1}: its top is not above its bottom.`);
-  });
-  map.spawns.forEach((s, i) => {      // x, z, yaw
-    if (Math.abs(s[0]) > map.half - 1 || Math.abs(s[1]) > map.half - 1) out.push(`Spawn ${i + 1} is outside the map.`);
-    const ground = groundAt(map, s[0], s[1]);
-    const inside = map.blocks.find((b) => b.listedSolid && s[0] > b.x0 && s[0] < b.x1 && s[1] > b.z0 && s[1] < b.z1 && b.bottom <= ground + 0.5 && b.height > ground + 1.0);
-    if (inside) out.push(`Spawn ${i + 1} stands inside block ${map.blocks.indexOf(inside) + 1}.`);
-  });
-  return out;
+  const [name, bytes] = draft(map), answer = ask([3n, name], 16, bytes);
+  if (!answer || word(answer, 0) === 4) return [`At most ${LIMITS.blocks} blocks (this map has ${map.blocks.length}).`];
+  if (word(answer, 0)) refuse(word(answer, 0));
+  return problemWords(answer);
+}
+// Whether a match can be played on this record, made from that base map's: [] or what is wrong.
+export function refusals(baseRecord, record) {
+  const base = bytesOf(baseRecord), edited = bytesOf(record);
+  const answer = ask([6n, BigInt(base.length)], 16, base, new Uint8Array(-base.length & 7), edited);
+  if (!answer) return [REFUSED[4]];
+  const status = word(answer, 0);
+  return status === 0 ? [] : status === 10 ? problemWords(answer) : [REFUSED[status]];
 }
 
 export function fileBytes(base, record) {
-  const out = new Uint8Array(12 + record.length), v = new DataView(out.buffer);
-  out.set(new TextEncoder().encode(FILE_MAGIC), 0); v.setUint32(8, base, true); out.set(record, 12);
-  return out;
+  const answer = ask([7n, BigInt(base)], 16, bytesOf(record));
+  if (!answer) refuse(4);
+  if (word(answer, 0)) refuse(word(answer, 0));
+  return new Uint8Array(answer.buffer, answer.byteOffset + 8, answer.byteLength - 8).slice();
 }
 export function readFile(bytes) {
-  const u8 = new Uint8Array(bytes);
-  if (u8.length < 12 + 116 || new TextDecoder().decode(u8.subarray(0, 8)) !== FILE_MAGIC) throw new Error("not a Chads map file");
-  const base = new DataView(u8.buffer, u8.byteOffset).getUint32(8, true);
-  if (base > 9) throw new Error("unknown base map");
-  const record = u8.slice(12);
-  parseRecord(record);
-  return { base, record };
+  const u8 = bytesOf(bytes), answer = ask([5n], 8, u8);
+  if (!answer) refuse(7);
+  if (word(answer, 0)) refuse(word(answer, 0));
+  return { base: word(answer, 1), record: u8.slice(12) };
+}
+// A LAN host's map on its way to a player: the file in pieces, each the payload of a frame of kind
+// 4 (engine/wire.js FRAME_MAP), and the file put together again. take(): the whole file when the
+// last piece is in, else null; throws when a piece cannot be taken.
+export function pieces(file) {
+  const u8 = bytesOf(file), out = [];
+  for (let k = 0; ; ++k) {
+    const answer = ask([9n, BigInt(u8.length), BigInt(k)], 24);
+    if (word(answer, 0)) return out;
+    const at = word(answer, 1), length = word(answer, 2), p = new Uint8Array(8 + length), v = new DataView(p.buffer);
+    v.setUint32(0, u8.length, true); v.setUint32(4, at, true); p.set(u8.subarray(at, at + length), 8);
+    out.push(p);
+  }
+}
+export class Arrival {
+  constructor() { this.held = 0; this.total = 0; this.file = null; }
+  get part() { return this.total > 0 && this.held < this.total; }      // begun, not whole
+  take(payload, late) {
+    if (payload.length < 8) refuse(13);
+    const v = new DataView(payload.buffer, payload.byteOffset, payload.length), total = v.getUint32(0, true), at = v.getUint32(4, true);
+    const answer = ask([10, this.held, this.total, late ? 1 : 0, payload.length - 8, at, total].map(BigInt), 56);
+    if (word(answer, 0)) refuse(word(answer, 0));
+    if (!this.file) { this.file = new Uint8Array(total); this.total = total; }
+    this.file.set(payload.subarray(8), at); this.held = word(answer, 1);
+    return word(answer, 2) ? this.file : null;
+  }
 }
 // A world pack with one record in place of the base map's (what the match worker reads).
 export function packWith(records, base, record) {
@@ -144,45 +173,28 @@ export function packWith(records, base, record) {
   return out;
 }
 
-// The world mesh of an edited map (arena_view.world_mesh: its drawn blocks as boxes, in block
-// order, then the landscape and the dressing). Hidden blocks (colour 0x5a5a5a: a prop's solid
-// part, drawn by the dressing) are not drawn. The edited blocks' boxes, then the base map's mesh
-// after its own boxes (its landscape and dressing, unchanged).
+// The world mesh of an edited map: its drawn blocks as boxes, in block order, then the base map's
+// mesh after its own boxes (its landscape and dressing, unchanged). Hidden blocks (colour
+// 0x5a5a5a: a prop's solid part, drawn by the dressing) are not drawn.
 export const HIDDEN = 0x5a5a5a;
-const FACES = [[[0, 4, 6, 2], [-1, 0, 0]], [[1, 3, 7, 5], [1, 0, 0]], [[0, 1, 5, 4], [0, -1, 0]],
-               [[2, 6, 7, 3], [0, 1, 0]], [[0, 2, 3, 1], [0, 0, -1]], [[4, 5, 7, 6], [0, 0, 1]]];
-const UV = [[0, 0], [0, 1], [1, 1], [1, 0]];
-export function boxMesh(blocks) {       // arena_view.box_mesh
-  const vertices = new Float32Array(blocks.length * 24 * 12), indices = new Uint32Array(blocks.length * 36);
-  let v = 0, n = 0;
-  for (const b of blocks) {
-    const color = [((b.color >> 16) & 255) / 255, ((b.color >> 8) & 255) / 255, (b.color & 255) / 255];
-    for (const [face, normal] of FACES) {
-      const start = v / 12;
-      face.forEach((i, k) => {
-        vertices.set([i & 1 ? b.x1 : b.x0, i & 2 ? b.height : b.bottom, i & 4 ? b.z1 : b.z0, ...normal, ...UV[k], ...color, 0], v);
-        v += 12;
-      });
-      for (const i of [0, 1, 2, 0, 2, 3]) indices[n++] = start + i;
+export function boxMesh(blocks) {
+  const vertices = new Float32Array(blocks.length * 24 * 12), indices = new Uint32Array(blocks.length * 36), some = new Uint8Array(256 * BLOCK), v = new DataView(some.buffer);
+  for (let from = 0; from < blocks.length; from += 256) {
+    const n = Math.min(256, blocks.length - from);
+    for (let i = 0; i < n; ++i) {
+      const b = blocks[from + i], at = BLOCK * i;
+      [b.x0, b.z0, b.x1, b.z1, b.height, b.bottom].forEach((x, k) => v.setFloat64(at + 8 * k, x, true));
+      v.setUint32(at + 48, b.color >>> 0, true);
     }
+    const answer = ask([8n, BigInt(n), BigInt(from * 24)], 24, some.subarray(0, n * BLOCK));
+    new Uint8Array(vertices.buffer, from * 1152).set(new Uint8Array(answer.buffer, answer.byteOffset + 8, n * 1152));
+    new Uint8Array(indices.buffer, from * 144).set(new Uint8Array(answer.buffer, answer.byteOffset + 8 + n * 1152, n * 144));
   }
   return { vertices, indices };
 }
-// How many of the base mesh's first boxes are its record's drawn blocks (in order).
-function boxesOf(mesh, blocks) {
-  const v = mesh.vertices, f = Math.fround;
-  let chunk = 0;
-  for (const b of blocks) {
-    const at = chunk * 288;
-    if (at + 288 > v.length) break;
-    if (v[at] === f(b.x0) && v[at + 1] === f(b.bottom) && v[at + 2] === f(b.z0) && v[at + 3] === -1
-        && v[at + 24] === f(b.x0) && v[at + 25] === f(b.height) && v[at + 26] === f(b.z1)) ++chunk;
-  }
-  return chunk;
-}
+const drawn = (blocks) => blocks.filter((b) => b.color !== HIDDEN);
 export function worldMesh(baseMesh, baseMap, map) {
-  const kept = boxesOf(baseMesh, baseMap.blocks);
-  const boxes = boxMesh(map.blocks.filter((b) => b.color !== HIDDEN));
+  const kept = drawn(baseMap.blocks).length, boxes = boxMesh(drawn(map.blocks));
   const tailVertices = baseMesh.vertices.subarray(kept * 288), tailIndices = baseMesh.indices.subarray(kept * 36);
   const shift = boxes.vertices.length / 12 - kept * 24;
   const vertices = new Float32Array(boxes.vertices.length + tailVertices.length);

@@ -8,9 +8,9 @@
  "functions": 424,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "5eebb7946c51cab1301180e23b1ec19394173f365f671c3960e5955a5a957f80",
- "js_bytes": 407766,
+ "js_sha256": "a3ac0c7498e829464722fcff746ce4608f0d671f2ef68f39816c9b07c5eac871",
+ "js_bytes": 407968,
  "name": "world-match-web",
- "wasm_sha256": "5eebb7946c51cab1301180e23b1ec19394173f365f671c3960e5955a5a957f80",
- "hlir_sha256": "972f446d8d36fe1528410daa452b830254a1f18d065516d89c9dcdf7836e9f5a"
+ "wasm_sha256": "a3ac0c7498e829464722fcff746ce4608f0d671f2ef68f39816c9b07c5eac871",
+ "hlir_sha256": "d7ea5bdac9ca649930462fe279b3967e857d772eb4dc62cfba178a12642e19c4"
 }

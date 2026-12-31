@@ -1,0 +1,16 @@
+{
+ "inputCap": 168,
+ "outputCap": 40,
+ "outputBase": 168,
+ "arenaBase": 208,
+ "fuel": "20000",
+ "memoryBytes": 304,
+ "functions": 5,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.r009.candidate",
+ "js_sha256": "4ce7678d008a858296aecdf6bee0c57361a9114378a7c5cddb9823b1b7191317",
+ "js_bytes": 3298,
+ "name": "chads-vote",
+ "wasm_sha256": "4ce7678d008a858296aecdf6bee0c57361a9114378a7c5cddb9823b1b7191317",
+ "hlir_sha256": "b731fb1c5127d8bfc941b850b0f7bdafdfaf8af74ce624dfdcaebd6a9cb82b73"
+}

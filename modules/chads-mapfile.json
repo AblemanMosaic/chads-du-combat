@@ -1,0 +1,16 @@
+{
+ "inputCap": 524288,
+ "outputCap": 524288,
+ "outputBase": 524288,
+ "arenaBase": 1048576,
+ "fuel": "60000000",
+ "memoryBytes": 1310888,
+ "functions": 27,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.r009.candidate",
+ "js_sha256": "cdc6b755a060b351597699a621860d95bd53bf40de0a6b510fe6df4c0ac2766f",
+ "js_bytes": 22607,
+ "name": "chads-mapfile",
+ "wasm_sha256": "cdc6b755a060b351597699a621860d95bd53bf40de0a6b510fe6df4c0ac2766f",
+ "hlir_sha256": "fd74019d82148fe063ea0c3b0741cf99e4051665eb40e8b6348fcbce0e842888"
+}

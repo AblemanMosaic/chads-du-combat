@@ -47,8 +47,9 @@ const HEADING = font(92, 700), SUBHEADING = font(34, 700), UI = font(24, 600), T
 export function replayLabel(r) {
   const d = new Date(r.date), map = r.cfg.map;
   // chads_replays: a host records "multiplayer" or "bot-battle", a joining player "joined".
-  return replayWords(d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), r.cfg.joined ? 0 : r.cfg.practice ? 1 : 2,
+  const words = replayWords(d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), r.cfg.joined ? 0 : r.cfg.practice ? 1 : 2,
                      Number.isInteger(map) && map >= 0 && map < 10 ? map : 10, Math.floor(r.ticks / 30));
+  return r.map && r.mapName ? words.replace(mapName(map), () => r.mapName) : words;      // r244: a map from a file by its own name
 }
 
 // The reel: the native title-reel.pak's 792 frames (720 x 405, 24 fps), re-encoded for the web

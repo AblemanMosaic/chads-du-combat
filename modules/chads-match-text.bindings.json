@@ -1,7 +1,7 @@
 {
  "schema": "mosaic.bindings.v1",
  "section": "mosaic.bindings",
- "sha256": "b5c7c60856d2a39a88c7913f623f392d1bf8db2462b1f741df4a4c6823cdcb64",
+ "sha256": "99af9d83f0dbfb6db72cfdbb9e83edece5b69c5998522c9c0437a9a945fe2b36",
  "sha256_of": "the section payload bytes",
  "payload_bytes": 101,
  "import_namespace": "mosaic_platform",
@@ -18,7 +18,7 @@
    "returns": null,
    "reads": {
     "name": "tx_buf",
-    "offset": 2400,
+    "offset": 2528,
     "bytes": 4096,
     "stride": 8
    },
@@ -53,7 +53,7 @@
    "returns": null,
    "reads": {
     "name": "tx_buf",
-    "offset": 2400,
+    "offset": 2528,
     "bytes": 4096,
     "stride": 8
    },
@@ -76,7 +76,7 @@
   {
    "name": "mt_words",
    "offset": 1416,
-   "length": 980
+   "length": 1109
   }
  ]
 }

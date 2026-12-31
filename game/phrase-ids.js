@@ -175,4 +175,5 @@ export const P = {
   profile_w7: 172,
   profile_weapon_numbers: 173,
   profile_weapon_kills: 174,
+  map_refused: 175,
 };

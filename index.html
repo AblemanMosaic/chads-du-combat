@@ -181,6 +181,17 @@
     <dt>F11</dt><dd>fullscreen</dd>
     <dt>Esc</dt><dd>menu</dd>
   </dl>
+  <h3>Gamepad</h3>
+  <dl>
+    <dt>Left stick</dt><dd>move; press it to sprint</dd>
+    <dt>Right stick</dt><dd>look (uses the mouse sensitivity)</dd>
+    <dt>RT / LT</dt><dd>fire / alt fire, or the sniper scope</dd>
+    <dt>A</dt><dd>jump, hold for the jetpack; choose in menus</dd>
+    <dt>B</dt><dd>use, talk; back in menus</dd>
+    <dt>X</dt><dd>reload</dd>
+    <dt>LB RB</dt><dd>weapon before / after</dd>
+    <dt>Back / Start</dt><dd>match stats / menu</dd>
+  </dl>
   <h3>Bot Battle</h3>
   <dl>
     <dt>&larr; &rarr;</dt><dd>change bot</dd>
@@ -204,8 +215,10 @@
   <h3>Map editor</h3>
   <p>The <a href="editor.html">Map editor</a> starts from one of the maps: move, resize, recolour,
   draw and delete its blocks, move and turn its four spawns, then play a Bot Battle on it in this
-  browser, save it here or export it as a file. An edited map is never a LAN game and is not
-  kept as a replay.</p>
+  browser, save it here or export it as a file. Players and watchers who join that battle are sent
+  the map, and its replay keeps it. The Windows game plays an exported file too: drop it on the
+  game's title, and drop it again to go back to the game's own maps. Players on a version before
+  r244 cannot join a match on an edited map.</p>
   <button class="close" type="button" data-close>Close</button>
 </dialog>
 <script src="game/boot.js"></script>

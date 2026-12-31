@@ -19,6 +19,7 @@ import { MosaicInstance } from "../engine/mosaic.js";
 import { worldRecords, wireSnapshot } from "../engine/world.js";
 import { undelta, snapshotOf, parseControls } from "../engine/wire.js";
 import * as session from "../engine/session.js";
+import { voteOf } from "../engine/vote.js";      // r243
 import { ReplayScan, snapOf } from "./stats.js";
 
 let modules = null, records = null;
@@ -53,6 +54,7 @@ function snapshotMessage(extra = {}) {
 // still controls are the Mosaic module chads-session (engine/session.js), the one the Windows
 // host runs; this file carries its answers out.
 let peerQueue = [];                       // {join | drop | line, id} in arrival order
+const roundWon = () => new DataView(engine.frame.buffer, engine.frame.byteOffset).getInt32(44, true) >= 0;      // r243
 const peerLinks = new Map();              // id -> {deadline, last (64 bytes), lastRecorded, seatPress, travelPress}
 function peerControls(id, bytes, tick) {
   const link = peerLinks.get(id);
@@ -70,7 +72,7 @@ function hostPeers(now) {
       if (seat < 0) { post({ type: "peer-full", id: m.id }); continue; }
       const last = new Uint8Array(64), v = new DataView(last.buffer);
       v.setFloat64(8, o.yaw, true); v.setInt32(40, -1, true); v.setInt32(56, -1, true);
-      peerLinks.set(m.id, { deadline: now, last, lastRecorded: null, seatPress: 0, travelPress: 0 });
+      peerLinks.set(m.id, { deadline: now, last, lastRecorded: null, seatPress: m.press || 0, travelPress: 0 });
       post({ type: "peer-seat", id: m.id, seat });
     } else if (m.drop) {
       if (!peerLinks.has(m.id)) continue;
@@ -85,7 +87,10 @@ function hostPeers(now) {
       // take_seat_request: 16 + a seat asks for that bot's seat; the match sees the press it saw.
       const r = session.line(link.seatPress, link.travelPress, sent);
       link.seatPress = r.seatPress; link.travelPress = r.travelPress;
-      if (r.asked) { events.push({ t: tick, p: m.id, r: r.seat }); engine.requestSeat(m.id, r.seat); }
+      // r243: between rounds the first four seat requests are votes for the next map
+      const vote = r.asked ? voteOf(roundWon(), r.seat) : -1;
+      if (vote >= 0) post({ type: "vote", id: m.id, choice: vote });
+      else if (r.asked) { events.push({ t: tick, p: m.id, r: r.seat }); engine.requestSeat(m.id, r.seat); }
       const bytes = r.controls;
       link.last = bytes; link.deadline = now;
       peerControls(m.id, bytes, tick);
@@ -229,6 +234,7 @@ export function parseRecording(bytes) {
   if (header.protocol !== "cgpn-ffa-13") throw new Error("protocol");
   const list = [];
   let at = 10 + head;
+  while (at + 8 <= b.length && b[at] === 0xC7 && b[at + 1] === 4) at += 4 + (b[at + 2] | (b[at + 3] << 8));      // r244: the host's map
   while (at + 8 <= b.length && b[at] === 0xC7 && b[at + 1] === 3) {
     const size = b[at + 2] | (b[at + 3] << 8);
     if (size < 5 || at + 4 + size > b.length) break;
@@ -343,6 +349,8 @@ onmessage = async (e) => {
       };
       records = worldRecords(m.worlds);
       post({ type: "ready" });
+    } else if (m.type === "map") {           // r244: a map from a file in place of a shipped one, or that one back
+      records[m.map] = new Uint8Array(m.record); tilesFor.delete(m.map);
     } else if (m.type === "tiles") {
       const r = await loadTiles(m.map, m.how, m.file);
       post({ type: "tiles-ready", map: m.map, ...r, bytes: tilesFor.get(m.map).cells.length });
@@ -363,7 +371,10 @@ onmessage = async (e) => {
       engine = newEngine(cfg);
       engine.setup(cfg, records[cfg.map], tilesFor.get(cfg.map));
       events = []; sentEvents = 0; lastRecorded = null; latest = null; request = -1; paused = false;
-      peerQueue = []; peerLinks.clear();
+      // r243: a match moving to a voted map (carry) keeps its players: each joins the new match
+      // first thing, by the seats they had, with the last request press seen from them
+      const stay = m.carry ? m.carry.filter((id) => peerLinks.has(id)).map((id) => ({ join: true, id, press: peerLinks.get(id).seatPress })) : [];
+      peerQueue = stay; peerLinks.clear();
       if (m.type === "replay") {
         mode = "replay";
         replay = { hashes: new Map(m.hashes || []), seen: new Set(), checked: 0, diverged: 0, events: m.events, ticks: m.ticks, index: 0, held: null, checkpoints: new Map(), every: 600, speed: 1, paused: false };

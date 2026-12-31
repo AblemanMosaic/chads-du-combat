@@ -152,6 +152,11 @@ export function drawFeedback(hud, markerAge, markerKind, mode, bots, me, marks, 
   }
   return draw(hud, 10, values);
 }
+// r243: the vote for the next map: own the player's choice (99 none), counts the votes or null
+// (only the host's page knows them), choices the four map records (99 none), seconds left.
+export function drawVote(hud, own, choices, counts, seconds) {
+  return draw(hud, 11, [own, counts ? 1 : 0, ...choices, ...(counts || [0, 0, 0, 0]), Math.max(0, Math.min(999, Math.ceil(seconds)))].map(BigInt));
+}
 // The replay's timeline: the bar at `played` of `total` seconds and a mark at each of `starts`
 // (seconds). The module takes 171 marks a run: more go in further runs, in order.
 export function drawTimeline(hud, played, total, starts) {

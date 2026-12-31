@@ -1,0 +1,16 @@
+{
+ "inputCap": 152,
+ "outputCap": 472,
+ "outputBase": 152,
+ "arenaBase": 624,
+ "fuel": "20000",
+ "memoryBytes": 752,
+ "functions": 21,
+ "nan": "x64",
+ "target": "mosaic.sh2.wasm.f64.r009.candidate",
+ "js_sha256": "97869b9b5b111436d7a26ac5c318c20b0d4bf43e84f075756db3c236cf08b6b2",
+ "js_bytes": 8496,
+ "name": "chads-pad",
+ "wasm_sha256": "97869b9b5b111436d7a26ac5c318c20b0d4bf43e84f075756db3c236cf08b6b2",
+ "hlir_sha256": "482031f9edd09f43efe75561d04e1d11d253b762d33f07292277615db4be8eb3"
+}

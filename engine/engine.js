@@ -133,6 +133,7 @@ export class MatchEngine {
     const load = this.must(loadRun(record));
     if (load[0] !== 1) throw new Error("world record refused");
     status(this.must(one(60, cfg.map, cfg.enemies, cfg.mode)), "open");
+    if (cfg.round > 1) status(this.must(one(86, cfg.round)), "round");      // r243: a voted map goes on from the last one's rounds
     const w = this.words.reset();
     for (const x of botsOpenWords(cfg.seed, cfg.skill)) w.w(x);
     status(this.must(w.view8().slice()), "bots_open");

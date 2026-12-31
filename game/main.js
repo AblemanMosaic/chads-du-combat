@@ -13,13 +13,15 @@ import { smoothSnapshot, remainder } from "./smooth.js";
 import { fxSprites } from "./fx.js";
 import { Hud } from "./hud.js";
 import { Control, VK, CODE_VK, binds } from "./controls.js";
+import { Pad, MODE as PAD_MODE, KIND as PAD_KIND, REST as PAD_REST } from "./pad.js";      // r243
 import { Sound, SoundCues, DRY } from "./audio.js";
 import { saveReplay, listReplays, loadReplay, pruneReplays } from "./replays.js";
-import { parseRecord, problems as mapProblems, packWith, worldMesh } from "./mapfile.js";      // r242: a map from the editor
+import { parseRecord, readFile as readMapFile, fileBytes as mapFileBytes, refusals as mapRefusals, pieces as mapPieces, Arrival as MapArrival, worldMesh } from "./mapfile.js";      // r242: a map from the editor
 import { controlBytes } from "../engine/engine.js";
 import { worldRecords, hudMap, wireSnapshot, MAP_KEYS, MAP_TITLES, WIRE_BYTES, PLAYERS } from "../engine/world.js";
 import { ReplayScan, snapOf, lround } from "./stats.js";
-import { drawFeedback, ownAccuracy, drawEnd, drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner as drawWatchingWords, drawNoHighlights, drawFlagCall, drawPanel, drawTimeline, seatName } from "./words.js";
+import * as voting from "../engine/vote.js";      // r243
+import { drawVote, drawFeedback, ownAccuracy, drawEnd, drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner as drawWatchingWords, drawNoHighlights, drawFlagCall, drawPanel, drawTimeline, seatName } from "./words.js";
 import { KillCam, statsRows } from "./killcam.js";
 import * as keys from "./keys.js";
 import * as director from "./director.js";   // r234: the watch camera's director
@@ -35,7 +37,7 @@ import { Music } from "./music.js";
 import { Invite, Joiner, WindowsLink, windowsAddress, windowsWatchAddress, forwardAnswer, codeFromText, testConnection, connectionText, Watchers, isWatchLink } from "./lan.js";
 import { LanScreens } from "./lanui.js";
 import { canonical, delta, undelta, frame as wireFrame, frames as wireFrames, snapshotOf, controlPacket, pack,
-         FRAME_SNAPSHOT, FRAME_NOTICE, MAX_MESSAGE } from "../engine/wire.js";
+         FRAME_SNAPSHOT, FRAME_NOTICE, FRAME_MAP, MAX_MESSAGE } from "../engine/wire.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("view"), titleCanvas = $("title"), statusLine = $("status");
@@ -82,6 +84,7 @@ async function fetchBytes(url) {
 }
 const fetchJson = async (url) => JSON.parse(new TextDecoder().decode(await fetchBytes(url)));
 
+let stockRecords, visualMeshes;      // r244: the shipped maps, under any map worn (wearMap)
 let worker, renderer, view, hud, control, sound, records, modules, tilesManifest, viewModule, prediction, inputModuleCompiled;
 let scan = new ReplayScan(), killcam = new KillCam(), menu, title;
 const progress = new Progress();          // r232: the player's own progress
@@ -151,28 +154,17 @@ async function boot() {
   tilesManifest = manifest;
   modules = Object.fromEntries(names.map((n, i) => [n, { bytes: bins[i], meta: metas[i] }]));
   records = worldRecords(worlds);
+  stockRecords = records.slice();
   // r242: ?custom=1 plays the map the editor (editor.html) handed over, in place of the map it
-  // started from, for this page only: its sight tiles are built here, it is never a LAN game and
-  // its matches are not kept as replays (a replay would meet the map it started from).
-  let matchWorlds = worlds, stock = null;
+  // started from: its sight tiles are built here. r244: LAN players are sent it, and replays keep it.
   if (params.get("custom")) {
     try {
       const c = JSON.parse(sessionStorage.getItem("chads-du-combat.custom-map") || "null");
       const record = Uint8Array.from(atob(c.record), (ch) => ch.charCodeAt(0));
-      if (!(c.base >= 0 && c.base < records.length) || mapProblems(parseRecord(record)).length) throw new Error("map");
-      stock = records[c.base];
-      records[c.base] = record;
-      matchWorlds = packWith(records, c.base, record).buffer;
-      S.custom = { base: c.base, name: String(c.name).slice(0, 31) };
-    } catch { S.custom = null; }
+      S.ownMap = mapFrom(mapFileBytes(c.base, record));
+    } catch { S.ownMap = null; }
   }
-  const visualMeshes = readVisualPack(visual);
-  if (S.custom) {          // r242: the edited map drawn as edited (its blocks; the base map's landscape and dressing)
-    const at = VISUAL_NAMES.indexOf(`world-${MAP_KEYS[S.custom.base]}`);
-    const before = visualMeshes[at].vertexCount;
-    visualMeshes[at] = worldMesh(visualMeshes[at], parseRecord(stock), parseRecord(records[S.custom.base]));
-    S.custom.mesh = { asset: at, before, after: visualMeshes[at].vertexCount };
-  }
+  visualMeshes = readVisualPack(visual);
   renderer = new ArenaRenderer(canvas, visualMeshes, readCastPack(cast));
   renderer.palette = S.settings && S.settings.colour_blind ? 1 : 0;                   // r241
   viewModule = await WebAssembly.compile(modules["world-view"].bytes);
@@ -207,11 +199,40 @@ async function boot() {
   worker.onmessage = onWorker;
   worker.postMessage({ type: "init", match: modules["world-match-web"].bytes.slice(0), matchMeta: modules["world-match-web"].meta,
                        tiles: modules["world-match-tiles"].bytes.slice(0), tilesMeta: modules["world-match-tiles"].meta,
-                       worlds: matchWorlds.slice(0) });
+                       worlds: worlds.slice(0) });
   await waitFor("ready");
+  wearMap(S.ownMap);
   S.metrics.bootMs = Math.round(performance.now() - t0);
   applySettings("all");
   statusLine.textContent = say(P.ready_ms, S.metrics.bootMs);
+}
+
+// r244: a map from a file, ready to play (throws in words when it cannot be): the editor's, a LAN
+// host's or a replay's.
+function mapFrom(file) {
+  const { base, record } = readMapFile(file), wrong = mapRefusals(stockRecords[base], record);
+  if (wrong.length) throw new Error(wrong[0]);
+  return { base, record, file, name: parseRecord(record).name };
+}
+// Puts that map in the place of the map it started from, for the matches from here on (null: the
+// shipped maps again). Called between matches only.
+function wearMap(custom) {
+  if (S.custom === (custom || null)) return;
+  const put = (map, record, mesh) => {
+    const at = VISUAL_NAMES.indexOf(`world-${MAP_KEYS[map]}`), before = visualMeshes[at].vertexCount;
+    records[map] = record;
+    renderer.replaceMesh(at, mesh);
+    worker.postMessage({ type: "map", map, record: record.slice().buffer });
+    if (S.tilesLoaded) S.tilesLoaded.delete(map);
+    if (view.map === map) view.map = -1;
+    if (prediction.map === map) prediction.map = -1;
+    return { asset: at, before, after: mesh.vertexCount };
+  };
+  const stockMesh = (map) => visualMeshes[VISUAL_NAMES.indexOf(`world-${MAP_KEYS[map]}`)];
+  if (S.custom) put(S.custom.base, stockRecords[S.custom.base], stockMesh(S.custom.base));
+  S.custom = custom || null;
+  // drawn as edited: its blocks; the base map's landscape and dressing
+  if (custom) custom.mesh = put(custom.base, custom.record, worldMesh(stockMesh(custom.base), parseRecord(stockRecords[custom.base]), parseRecord(custom.record)));
 }
 
 const waiters = new Map();
@@ -236,6 +257,7 @@ function onWorker(e) {
   } else if (m.type === "scan") S.replayScan = m.scan;
   else if (m.type === "replay-end") { S.replayEnd = true; checkReplayEnd(); }
   else if (m.type === "tiles-digest") S.tilesInfo.builtSha256 = m.sha256;
+  else if (m.type === "vote") { if (S.vote) { S.vote.peers.set(m.id, m.choice); votePrime(); } }      // r243
   else if (m.type === "peer-seat") hostPeerSeat(m.id, m.seat);
   else if (m.type === "peer-full") hostPeerRefuse(m.id, say(P.the_match_is_full));
   else if (m.type === "peer-timeout" || m.type === "peer-bad") hostPeerEnd(m.id, m.type === "peer-bad" ? say(P.sent_a_bad_control_line) : say(P.timed_out));
@@ -270,6 +292,7 @@ function onSnapshot(m) {
   if (m.tickMs !== undefined) { S.tickMs.push(m.tickMs); if (S.tickMs.length > 300) S.tickMs.shift(); }
   const live = S.mode !== "replay";
   const now = performance.now();
+  if (m.wire) enterMap(new DataView(wire).getUint32(0, true));      // r243: the host moved to another map
   S.prior = S.current;
   S.current = wire;
   S.hasPrior = !!S.prior && !m.started && !m.seeked;
@@ -281,6 +304,7 @@ function onSnapshot(m) {
   const own = m.local;
   const ownBot = ((m.bots >>> own) & 1) === 1;
   const watcher = watcherPage();                 // r232: own is then the seat the host coded for, not this page's
+  voteObserve(w, live && !watcher, m);           // r243
   if (live) {
     // r201: the stream's numbers and its last 5 s (the kill cam and the match stats).
     const t = m.tick / 30, snap = snapOf(wire);
@@ -327,7 +351,7 @@ function onSnapshot(m) {
   const watching = ownBot || !live || watcher || S.elimOut;   // r232: a watch link's page always watches
   S.watching = watching; S.ownSlot = own; S.botsMask = m.bots;
   if (watching) {
-    if (selectWatch(wire, (S.takePending && !watcher && !S.elimOut ? keys.TAKE : 0) | (S.seatRequest >= 0 ? keys.REQUESTED : 0))) {
+    if (selectWatch(wire, (S.takePending && !watcher && !S.elimOut && !S.vote ? keys.TAKE : 0) | (S.seatRequest >= 0 ? keys.REQUESTED : 0))) {
       S.seatRequest = S.watchSeat; S.seatRequestAt = now;
       if (S.mode === "client") ++S.client.travelPress;      // native: ++input.travel_press, sent as 16 + seat
       else worker.postMessage({ type: "input", request: S.seatRequest });
@@ -379,6 +403,72 @@ function onSnapshot(m) {
   }
   if (m.started) { S.watchCam.ready = false; S.metrics.setupMs = Math.round(m.setupMs); }
   if (m.seeked) { S.replayEnd = false; S.metrics.lastSeekMs = Math.round(m.seekMs); statusLine.textContent = S.helpText; }
+}
+// r243: voting for the next map. From a win until the next round begins every player may choose one
+// of the maps the module chads-vote offers; the host's page counts and moves the match.
+function voteObserve(w, on, m) {
+  const won = w.getInt32(16, true) >= 0;
+  if (!on) { S.vote = null; return; }
+  if (won && !S.vote && !customMatch(S.cfg)) {
+    const choices = voting.offer(w.getUint32(0, true), w.getUint32(8, true), (w.getUint32(10228, true) & 2) !== 0);
+    if (choices[0] !== voting.NONE) { S.vote = { choices, own: voting.NONE, peers: new Map(), until: m.tick / 30 + 6 }; S.seatRequest = -1; }
+  } else if (!won && S.vote) {
+    const vote = S.vote; S.vote = null;
+    if (S.mode === "client") return;
+    const map = vote.choices[voteCount(vote, m.peers).winner];
+    if (map !== vote.choices[0]) moveMatch(map, w.getUint32(8, true) + 1);
+  }
+}
+// peers: [id, seat] of the players still here, when known
+function voteCount(vote, peers) {
+  const here = peers ? new Set(peers.map((p) => p[0])) : null;
+  return voting.tally([vote.own, ...[...vote.peers].filter(([id]) => !here || here.has(id)).map(([, choice]) => choice)]);
+}
+function voteFor(choice) {
+  if (!S.vote || S.vote.choices[choice] === voting.NONE || S.vote.own === choice) return;
+  S.vote.own = choice;
+  if (S.mode === "client") ++S.client.travelPress;      // sent as 16 + the choice (clientSend)
+  else votePrime();
+}
+// The leading map's sight tiles are fetched while the vote runs, so the move itself is short.
+function votePrime() {
+  const map = S.vote.choices[voteCount(S.vote).winner];
+  S.primed = (S.primed || Promise.resolve()).then(() => prepareMap(map)).then(() => { if (S.phase === "playing") statusLine.textContent = S.helpText; })
+    .catch((e) => console.warn("map not ready", e));
+}
+// The host's match goes on on another map: a new match with the same settings, the same players
+// and links; the one that ended is kept as its own replay.
+async function moveMatch(map, round) {
+  if (S.moving) return;
+  S.moving = true;
+  const cfg = S.cfg, lan = S.lan, help = S.helpText, still = () => S.phase === "playing" && S.cfg === cfg;
+  try {
+    await S.primed; await prepareMap(map);
+    if (!still()) return;
+    clearInterval(S.autosave);
+    await persist(true);
+    if (!still()) return;
+    S.replayKey = null;
+    const next = { ...cfg, map, round, seed: crypto.getRandomValues(new Uint32Array(1))[0] };
+    const carry = lan ? [...lan.peers].filter(([, p]) => p.link.open).sort((a, b) => a[1].seat - b[1].seat).map(([id]) => id) : [];
+    resetMatch(next, "live");
+    S.lan = lan;
+    const started = waitFor("snapshot");
+    worker.postMessage({ type: "start", cfg: next, carry });
+    await started;
+    if (S.phase !== "playing") return;
+    enterPlay(help);
+    S.autosave = setInterval(() => persist(false), 5000);
+  } finally { S.moving = false; }
+}
+// A joined match, or its replay, whose snapshots are now of another map: the page follows.
+function enterMap(map) {
+  if (map === S.map) return;
+  S.map = map; S.mapHud = hudMap(records[map]);
+  view.load(map, records[map]); prediction.load(map, records[map]); prediction.reset();
+  if (S.mode === "client") S.label = say(P.lan_joined, customMatch({ map }) ? S.custom.name : MAP_TITLES[map]);
+  S.current = S.prior = null; S.watchCam.ready = false; S.talkOpen = -1; S.talkLine = null;
+  killcam = new KillCam(); S.killcam = killcam;
 }
 // r240: the status feed's lines: each new kill of the round (killer, victim, weapon slot), the
 // mutator when a round starts, and with Weapon of the Round each new weapon.  Lines last 5 s.
@@ -453,6 +543,7 @@ function drawFrame(now) {
   ++S.fpsFrames;
   if (!S.fpsStarted) S.fpsStarted = now;
   if (now - S.fpsStarted >= 500) { S.fps = Math.round(S.fpsFrames * 1000 / (now - S.fpsStarted)); S.fpsFrames = 0; S.fpsStarted = now; }
+  pollPad();                                 // r243
   if (S.phase === "title") { title.draw(now); return; }
   if (S.phase !== "playing" || !S.current) return;
   const t0 = performance.now();
@@ -645,6 +736,9 @@ function overlay(wire, live) {
     hud.fill(0, 0, 1200, 40, 0x0A1116);
     hud.text(say(P.chads_du_combat_part_deux), 16, 5, 930, 35, 0xFFB455, 0, 0);
   }
+  // r243: the vote for the next map; the counts are the host's to show
+  if (S.vote && live && !S.paused)
+    drawVote(hud, S.vote.own, S.vote.choices, S.mode === "client" ? null : voteCount(S.vote).counts, S.vote.until - seconds);
   if (S.paused) menu.draw(hud);
 }
 // DT_WORDBREAK | DT_CENTER: the words in lines of the box's width, each centred.
@@ -698,7 +792,7 @@ function info() {
       + (S.mode === "client" && S.client ? ` · joined · ${S.client.seq} snapshots · ${(S.client.bytes / 1024).toFixed(0)} KiB in · ${S.client.link.kind}` : "")
       + (S.lan ? ` · LAN host · ${S.lan.peers.size} joined` : "")
       + (S.lan && S.lan.watchers.size ? ` · ${S.lan.watchers.size}${say(P.info_watching)}` : "");   // r232
-  $("info").textContent = `${MAP_TITLES[S.map]} · ${mode} · tick ${S.tick} · ${S.mode === "client" ? "state on the host" : `state ${S.hash}`} · frame ${avg(S.frameMs).toFixed(1)} ms (p95 ${pct(S.frameMs, .95).toFixed(1)}) · draw+compose ${avg(S.composeMs).toFixed(2)} ms · engine tick ${avg(S.tickMs).toFixed(2)} ms${mem}`;
+  $("info").textContent = `${customMatch({ map: S.map }) ? S.custom.name : MAP_TITLES[S.map]} · ${mode} · tick ${S.tick} · ${S.mode === "client" ? "state on the host" : `state ${S.hash}`} · frame ${avg(S.frameMs).toFixed(1)} ms (p95 ${pct(S.frameMs, .95).toFixed(1)}) · draw+compose ${avg(S.composeMs).toFixed(2)} ms · engine tick ${avg(S.tickMs).toFixed(2)} ms${mem}`;
 }
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
@@ -773,7 +867,6 @@ async function play(o) {
   const cfg = o.kind === "practice" || o.kind === "host"
     ? { map: o.map, mode: modeOf(o, false), enemies: o.enemies ? 1 : 0, seed, skill: 0, bots: 0, watch: 0, practice: 1, kind: o.kind, ...(o.kind === "host" ? { lan: 1 } : {}) }
     : { map: o.map, mode: modeOf(o, true), enemies: 1, seed, skill: o.skill, bots: o.bots, watch: o.watch ? 1 : 0, kind: "battle", lan: 1 };
-  if (customMatch(cfg)) { delete cfg.lan; if (o.kind === "host") cfg.kind = "practice"; }      // r242: an edited map stays on this page
   await startMatch(cfg);
   if (o.kind === "host" && !params.get("noinvite")) { openMenu(); openInvite(); }
 }
@@ -800,6 +893,7 @@ async function prepareMap(m) {
 
 async function startMatch(cfg) {
   if (S.phase === "playing") await quitMatch(true);
+  wearMap(S.ownMap);                         // r244: not the map of a replay or a joined game before this
   await startSound();
   await prepareMap(cfg.map);
   await begin(cfg, "live");
@@ -815,8 +909,8 @@ function resetMatch(cfg, kind) {
   if (view.map !== cfg.map) view.load(cfg.map, records[cfg.map]);
   prediction.load(cfg.map, records[cfg.map]);
   S.mode = kind === "replay" ? "replay" : kind === "client" ? "client" : cfg.watch ? "battle" : "arena";
-  const mapTitle = customMatch(cfg) && kind !== "replay" && kind !== "client" ? S.custom.name : MAP_TITLES[cfg.map];      // r242
-  S.label = kind === "replay" ? say(P.replay) : kind === "client" ? say(P.lan_joined, MAP_TITLES[cfg.map])
+  const mapTitle = customMatch(cfg) ? S.custom.name : MAP_TITLES[cfg.map];      // r242
+  S.label = kind === "replay" ? say(P.replay) : kind === "client" ? say(P.lan_joined, mapTitle)
     : say(cfg.lan ? P.lan_host_label : P.browser_label, mapTitle, cfg.skill === 1 ? say(P.easy_bots) : cfg.skill === 2 ? say(P.hard_bots) : "");
   S.events = []; S.hashes = []; S.current = S.prior = null; S.watchSeat = -1; S.seatRequest = -1; S.takePending = false;
   S.director = true; S.directorCutAt = 0; S.directorRanAt = -1; S.directorMemory = director.memory();
@@ -824,7 +918,7 @@ function resetMatch(cfg, kind) {
   S.holds = null; S.holdRound = -1; S.holdTick = -1; S.awards = S.awardsWon = null;      // r235
   S.verified = null; S.verifiedChecks = 0; S.replayEnd = false; S.speedStep = 0; S.speed = 1; S.replayPaused = false; S.dryPress = 0xffffffff;
   S.highlightPlaying = -1; S.highlightNoticeUntil = -1; S.replayScan = null; S.flagCallUntil = -1; S.paused = false; S.rightAim = S.leftDown = false;
-  S.travelPending = false; S.travelTo = -1; S.travelPress = 0; S.talkOpen = -1; S.talkLine = null;
+  S.travelPending = false; S.travelTo = -1; S.travelPress = 0; S.talkOpen = -1; S.talkLine = null; S.vote = null;
   scan = new ReplayScan(); killcam = new KillCam(); S.killcam = killcam; prediction.reset();
   S.settings = video.load(); applySettings("all");      // a game starts from the saved settings
   control = new Control(inputModuleCompiled, modules["arena-input"].meta, 0);
@@ -865,6 +959,11 @@ function enterPlay(help) {
 }
 
 // r242: a match on the map from the editor
+// r244: a replay keeps the map from a file worn while it was made
+function keepMap(record) {
+  if (S.custom) record.map = S.custom.file;
+  if (customMatch(S.cfg)) record.mapName = S.custom.name;
+}
 const customMatch = (cfg) => !!(S.custom && cfg && cfg.map === S.custom.base);
 async function persist(final) {
   if (S.mode === "replay" || !S.cfg) return;
@@ -874,9 +973,9 @@ async function persist(final) {
     worker.postMessage({ type: "stop" });
     await stopped;
   }
-  if (customMatch(S.cfg)) return;
   const record = { date: S.startedAt, cfg: S.cfg, ticks: S.tick, events: S.events.slice(), hashes: S.hashes.slice(), finalHash: [S.tick, S.hash],
                    scan: scan.closed() };
+  keepMap(record);
   record.hashes.push([S.tick, S.hash]);
   if (S.replayKey) record.id = S.replayKey;
   else await pruneReplays(19).catch(() => {});       // native: the newest 19 and this one
@@ -905,6 +1004,7 @@ async function startReplay(id) {
   if (S.phase === "playing") await quitMatch(true);
   const r = await loadReplay(id);
   if (!r) throw new Error("replay not found");
+  wearMap(r.map ? mapFrom(r.map) : null);      // r244
   await startSound();
   if (!r.cfg.joined) await prepareMap(r.cfg.map);
   await begin(r.cfg, "replay", r);
@@ -955,6 +1055,7 @@ function hostSendWatchers(m, frameBytes, smoke) {
 }
 // r232: a watch invite's link opened: held among the watchers, or refused when 6 are watching.
 function hostWatcherOpen(id, link) {
+  if (!S.lan.watchers.full) sendMap(link);
   const w = S.lan.watchers.add(id, link, performance.now());
   if (!w) {
     link.send(wireFrame(FRAME_NOTICE, new TextEncoder().encode(`{"protocol": "cgpn-ffa-13", "error": "${say(P.watch_full)}"}`)));
@@ -970,6 +1071,10 @@ function hostWatcherSay(text) {
   if (lanScreens.mode !== "host") return;
   lanScreens.refresh();
   lanScreens.reinvite().then(() => { if (lanScreens.mode === "host") lanScreens.status(text); });
+}
+// r244: a map from a file is worn: the player or watcher is sent it before the first snapshot
+function sendMap(link) {
+  if (S.custom) for (const piece of mapPieces(S.custom.file)) link.send(wireFrame(FRAME_MAP, piece));
 }
 function hostPeerSeat(id, seat) {
   const peer = S.lan && S.lan.peers.get(id);
@@ -1008,6 +1113,7 @@ function hostAttach(invite) {
     // r232: a watcher is no peer: the worker (the match) hears of no join, line or drop of theirs.
     if (invite.watch) { watcher = true; hostWatcherOpen(id, link); return; }
     const peer = { id, link, seat: -1, sent: null, seq: 0, held: 0, log: [], name: say(P.player, ++S.lan.names), state: "joining", lines: 0 };
+    sendMap(link);
     S.lan.peers.set(id, peer);
     worker.postMessage({ type: "peer-join", id });
     if (lanScreens.mode === "host") { lanScreens.refresh(); lanScreens.status(say(P.connected, peer.name, link.kind === "same-device" ? say(P.same_device_link) : "")); lanScreens.reinvite(); }
@@ -1173,7 +1279,12 @@ function clientReceive(c, data) {
       try { error = JSON.parse(new TextDecoder().decode(f.payload)).error || error; } catch { /* keep */ }
       return clientLost(c, error);
     }
-    if (f.kind !== FRAME_SNAPSHOT) return clientLost(c, say(P.incompatible_arena_protocol));
+    if (f.kind === FRAME_MAP) {              // r244: the host's own map, checked here before it is used
+      try { const file = (c.arrival = c.arrival || new MapArrival()).take(f.payload, !!c.base); if (file) c.custom = mapFrom(file); }
+      catch (e) { return clientLost(c, say(P.map_refused, e.message)); }
+      continue;
+    }
+    if (f.kind !== FRAME_SNAPSHOT || (c.arrival && c.arrival.part)) return clientLost(c, say(P.incompatible_arena_protocol));
     const sections = undelta(f.payload, c.base);
     const wire = sections && snapshotOf(sections);
     if (!wire) return clientLost(c, say(P.the_host_sent_a_malformed));
@@ -1196,6 +1307,7 @@ async function startClient(c, wire) {
   const w = new DataView(wire);
   if (S.phase === "playing") await quitMatch(true);
   S.client = c; S.pendingClient = null;
+  wearMap(c.custom);                         // r244: the host's own map, or the shipped ones
   await startSound();
   resetMatch({ map: w.getUint32(0, true), mode: w.getUint32(52, true), joined: 1, kind: "joined" }, "client");
   S.lan = null;
@@ -1213,6 +1325,8 @@ function clientSend(c, now, client = S.client) {
   if (S.client === client && S.seatRequest >= 0) {
     // Asked until the snapshot shows the new seat (or 4 s): 16 + the seat, with the press.
     ctl.travel_to = 16 + S.seatRequest; ctl.travel_press = client.travelPress;
+  } else if (S.client === client && S.vote && S.vote.own !== voting.NONE) {      // r243: a vote
+    ctl.travel_to = 16 + S.vote.own; ctl.travel_press = client.travelPress;
   } else if (!c) { ctl.travel_to = -1; ctl.travel_press = 0; }
   const line = controlPacket(controlBytes(ctl));
   if (!line) return;
@@ -1237,6 +1351,7 @@ async function persistJoined() {
   if (!c || !c.header || !c.frames.length) return;
   const record = { date: S.startedAt, cfg: S.cfg, ticks: Math.round(c.lastAt * 30 / 1000), events: [], hashes: [],
                    recording: recordingBytes(c), scan: scan.closed() };
+  keepMap(record);
   if (S.replayKey) record.id = S.replayKey;
   else await pruneReplays(19).catch(() => {});
   try { S.replayKey = await saveReplay(record); } catch (e) { console.warn("replay not saved", e); }
@@ -1325,6 +1440,16 @@ window.addEventListener("keydown", (e) => {
     if (!S.paused) openMenu(); else menu.key(code, e.key, first);
     return;
   }
+  // r243: a vote: 1 to 4, or up and down
+  if (S.vote && !S.paused) {
+    const digit = /^(?:Digit|Numpad)([1-4])$/.exec(code);
+    if (digit) { if (first) voteFor(Number(digit[1]) - 1); return; }
+    if (code === "ArrowUp" || code === "ArrowDown") {
+      const own = S.vote.own === voting.NONE ? (code === "ArrowUp" ? 4 : -1) : S.vote.own;
+      if (first) voteFor(Math.max(0, Math.min(3, own + (code === "ArrowUp" ? -1 : 1))));
+      return;
+    }
+  }
   // r235: the free-fly watch camera: F while watching (or in a replay) takes the camera off the
   // player; while it flies WASD move, Q E go down and up, Shift is fast, the arrows turn; F gives
   // the camera back to the player, V to the director. The step is the Mosaic module chads-director's.
@@ -1377,6 +1502,41 @@ window.addEventListener("keyup", (e) => {
   const vk = boundKey(e.code);
   if (vk && control) control.keyEvent(vk, false);
 });
+// r243: the gamepad (the Mosaic module chads-pad, game/pad.js), carried out as the keys and the
+// mouse: a typed key goes through this page's own key handler, a control key past the bindings.
+const pad = new Pad();
+const PAD_CODES = { 9: "Tab", 13: "Enter", 16: "ShiftLeft", 27: "Escape", 32: "Space", 37: "ArrowLeft", 38: "ArrowUp", 39: "ArrowRight", 40: "ArrowDown",
+  65: "KeyA", 68: "KeyD", 69: "KeyE", 70: "KeyF", 72: "KeyH", 81: "KeyQ", 82: "KeyR", 83: "KeyS", 86: "KeyV", 87: "KeyW", 188: "Comma", 190: "Period" };
+function pollPad() {
+  if (lanScreens.open || (S.phase !== "title" && !(S.phase === "playing" && S.current))) { pad.forget(); return; }
+  const flying = S.fly.on && (S.watching || S.mode === "replay") && !killcam.active;
+  const where = S.phase === "title" ? PAD_MODE.title : S.paused || S.vote ? PAD_MODE.menu : flying ? PAD_MODE.flying : S.mode === "replay" ? PAD_MODE.replay
+    : S.watching || killcam.active ? PAD_MODE.watching : PAD_MODE.playing;
+  const r = pad.poll(where, control ? control.weapon : 0);
+  if (!r) return;
+  for (const e of r.events) {
+    const talk = e.kind === PAD_KIND.use && (S.talkNear >= 0 || S.talkOpen >= 0);
+    if (e.kind === PAD_KIND.typed || talk)
+      window.dispatchEvent(new KeyboardEvent(e.down ? "keydown" : "keyup", { code: PAD_CODES[e.key], key: PAD_CODES[e.key], cancelable: true }));
+    else if (e.kind === PAD_KIND.control || e.kind === PAD_KIND.use) { if (control && !(e.down && S.paused)) control.keyEvent(e.key, e.down); }
+    else if (e.kind === PAD_KIND.left) { if (control) control.fire = e.down && !S.paused; }
+    else if (e.kind === PAD_KIND.right) {
+      S.rightAim = e.down && !S.paused;
+      if (S.rightAim) control.face();
+      if (control) control.alt = S.rightAim && control.weapon !== 4;
+    }
+  }
+  if (!r.dx && !r.dy) return;
+  const s = S.settings;
+  if (where === PAD_MODE.flying) {
+    S.fly.yaw = remainder(S.fly.yaw + r.dx * 0.0025 * s.mouse_x / 100 * (s.invert_x ? -1 : 1), TAU);
+    S.fly.pitch = Math.max(-1.45, Math.min(1.45, S.fly.pitch - r.dy * 0.0025 * s.mouse_y / 100 * (s.invert_y ? -1 : 1)));
+    return;
+  }
+  const scoped = S.rightAim && control.weapon === 4;
+  const sense = (n) => (scoped ? Math.floor(n * s.scope_sensitivity / 100) : n);
+  control.look(r.dx, r.dy, sense(s.mouse_x), sense(s.mouse_y), s.invert_x, s.invert_y, true, scoped ? S.scopeFov : 0);
+}
 // r237: a key as the controls see it after the bindings (0: nothing)
 function boundKey(code) { const raw = CODE_VK[code]; return raw === undefined ? 0 : binds.translate(raw); }
 // r235: the free camera's keys, starting it and its eye
@@ -1504,6 +1664,7 @@ canvas.addEventListener("wheel", (e) => {
   } else S.cameraIndex = Math.max(0, Math.min(4, S.cameraIndex - steps));
 }, { passive: false });
 function neutral() {
+  pad.forget();
   if (!control) return;
   control.clear(); S.rightAim = S.leftDown = false;
   if (S.phase === "playing" && S.mode === "client") clientSend(null, performance.now());
@@ -1524,6 +1685,9 @@ window.__play = {
   fire(down) { control.fire = down; },
   alt(down) { control.alt = down; },   // r238
   lockForTest(on) { S.locked = on; },
+  vote: (k) => { if (k !== undefined) voteFor(k); return S.vote && { ...S.vote, peers: [...S.vote.peers], counts: voteCount(S.vote).counts }; },      // r243
+  // r243: a pad's numbers without a pad ({buttons, lx, ly, rx, ry, lt, rt}), or null; what the pad did
+  pad(r) { pad.test = r ? { ...PAD_REST, ...r } : null; return { polls: pad.polls, refused: pad.refused, state: pad.state.slice() }; },
   take() { S.takePending = true; },
   watch(step) {
     S.watchStep = step;
@@ -1533,7 +1697,7 @@ window.__play = {
   draw: () => drawFrame(performance.now()),
   start: (o = {}) => play({ kind: o.kind || (o.mode === "arena" ? "battle" : o.mode === "practice" ? "practice" : "battle"),
                             map: Number(o.map ?? params.get("map") ?? 0), teams: o.teams ?? true, ctf: !!o.ctf, low: !!o.low, enemies: true,
-                            skill: o.skill ?? 0, bots: o.bots ?? 19, watch: o.watch ?? (o.mode !== "arena" && o.mode !== "practice") }),
+                            skill: o.skill ?? 0, bots: o.bots ?? 19, watch: o.watch ?? (o.mode !== "arena" && o.mode !== "practice"), ...o.rules }),      // r243: rules, any more of play()'s
   replay: (id) => play({ kind: "replay", id }),
   custom: () => S.custom,      // r242: the map from the editor (its base, name and world mesh), or null
   list: () => listReplays(),

@@ -19,7 +19,7 @@ import { MosaicInstance } from "./mosaic.js";
 import * as session from "./session.js";
 
 export const PROTOCOL = "cgpn-ffa-13";
-export const MARK = 0xC7, FRAME_SNAPSHOT = 1, FRAME_NOTICE = 2, FRAME_REPLAY = 3;
+export const MARK = 0xC7, FRAME_SNAPSHOT = 1, FRAME_NOTICE = 2, FRAME_REPLAY = 3, FRAME_MAP = 4;      // r244: 4, a piece of the host's own map
 export const MAX_MESSAGE = 32768;
 export const ROW_SIZES = [0, 42, 17, 17, 15, 12, 19, 25, 22];
 const PI = 3.141592653589793, PITCH = 1.04719755119659774615;
@@ -124,7 +124,7 @@ export function frames(buffer) {
   let at = 0;
   while (buffer.length - at >= 4) {
     const kind = buffer[at + 1], size = buffer[at + 2] | (buffer[at + 3] << 8);
-    if (buffer[at] !== MARK || (kind !== FRAME_SNAPSHOT && kind !== FRAME_NOTICE && kind !== FRAME_REPLAY) || size >= MAX_MESSAGE) return null;
+    if (buffer[at] !== MARK || (kind !== FRAME_SNAPSHOT && kind !== FRAME_NOTICE && kind !== FRAME_REPLAY && kind !== FRAME_MAP) || size >= MAX_MESSAGE) return null;
     if (buffer.length - at - 4 < size) break;
     found.push({ kind, payload: buffer.subarray(at + 4, at + 4 + size) });
     at += 4 + size;
