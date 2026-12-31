@@ -55,6 +55,6 @@ export class Pad {
     if (!r) r = fingers;
     if (!r && !this.state[0] && !this.state[6] && !this.state[7]) return null;
     ++this.polls;
-    return this.ask(r || REST, mode, us, Math.max(0, Math.min(6, weapon | 0)));
+    return this.ask(r || REST, mode, us, Math.max(0, Math.min(7, weapon | 0)));
   }
 }

@@ -5,12 +5,12 @@
  "arenaBase": 37512,
  "fuel": "2000000",
  "memoryBytes": 37512,
- "functions": 31,
+ "functions": 32,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "ad3a191616edd4606116a9c647a118a4237b5d53c7b0e1a76ff9039c2c7f40fc",
- "js_bytes": 13860,
+ "js_sha256": "74b92824444a7ab0c8252f834187a2f215c63cdad95be5ecb087d67d2d9670bd",
+ "js_bytes": 14329,
  "name": "chads-hud-layout",
- "wasm_sha256": "ad3a191616edd4606116a9c647a118a4237b5d53c7b0e1a76ff9039c2c7f40fc",
- "hlir_sha256": "64a37b9e02fb7f0d66461bd3823b3a69ef73e97471b8e96de9897d3e830d1e87"
+ "wasm_sha256": "74b92824444a7ab0c8252f834187a2f215c63cdad95be5ecb087d67d2d9670bd",
+ "hlir_sha256": "15975fa22d6a69624ffb565e0c997d7a41ea19a7db3a2995a089e8baf399c28a"
 }

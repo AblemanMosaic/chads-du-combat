@@ -56,7 +56,7 @@ export class Prediction {
     const m = new DataView(new ArrayBuffer(40));
     m.setFloat64(0, c.yaw, true); m.setFloat64(8, c.pitch, true);
     m.setInt32(16, c.forward | 0, true); m.setInt32(20, c.right | 0, true);
-    m.setUint32(24, c.sprint ? 1 : 0, true);
+    m.setUint32(24, c.rush ? 3 : c.sprint ? 1 : 0, true);      // r250: 3 the katana's shield rush
     m.setUint32(28, c.jump && fuel > 0 ? 1 : 0, true);     // an empty tank gives no thrust
     m.setUint32(32, c.jump_press >>> 0, true);
     if (this.low) m.setUint32(36, 1279721473, true);       // r232: the step falls as a low gravity match's
@@ -81,6 +81,7 @@ export class Prediction {
   // the native loop. me: the newest snapshot's own player; active: predicting (an authority, not
   // watching, present, alive, on foot, not paused); watching: the view is a watched player's.
   apply(rendered, slot, me, controls, now, elapsed, frameCap, round, active, watching) {
+    if (me.weapon === 7 && (me.ammo & 31) > 25) controls = { ...controls, rush: true };
     const o = 64 + 128 * slot, r = new DataView(rendered);
     const pe = Math.min(elapsed, 1.3 / frameCap);
     const count = (n) => BigInt(n >>> 0);
@@ -89,7 +90,7 @@ export class Prediction {
       const a = new DataView(this.pose.buffer, this.pose.byteOffset, 72);
       const target = this.preview(controls, me.fuel, phase);
       if (!target) return false;
-      const s = this.ask(2, count(round), count(me.deaths), controls.sprint ? 1n : 0n, pe,
+      const s = this.ask(2, count(round), count(me.deaths), controls.rush ? 3n : controls.sprint ? 1n : 0n, pe,
                          a.getFloat64(0, true), a.getFloat64(8, true), a.getFloat64(16, true), a.getFloat64(40, true),
                          target.x, target.y, target.z);
       if (s.status !== 1) return false;

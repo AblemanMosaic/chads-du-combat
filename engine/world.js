@@ -128,7 +128,7 @@ export function wireSnapshot(frame, smoke, smokeCount, bots, slot, out = new Arr
     const a = 64 + 104 * i, p = 4688 + 72 * i, g = 6128 + 64 * i, o = 64 + 128 * i;
     if (!f.getUint32(a, true)) continue;
     const weapon = f.getInt32(g, true);
-    if (weapon < 0 || weapon > 6) return null;   // r239: 5, 6
+    if (weapon < 0 || weapon > 7) return null;   // r239: 5, 6; r250: 7
     const health = f.getInt32(a + 4, true);
     const respawn = health ? 0 : Math.max(0, f.getFloat64(a + 88, true) - now);
     const values = [f.getFloat64(p, true), f.getFloat64(p + 16, true), f.getFloat64(p + 24, true), f.getFloat64(p + 32, true),

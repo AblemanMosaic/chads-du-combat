@@ -5,7 +5,7 @@
 // (in a Bot Battle a bot plays the seat while the player watches after a death, and a watched
 // Bot Battle is all bots: a round the player never held the seat in is not recorded). Replays
 // and watch links never reach here. Nothing here can disturb a match: every failure is swallowed.
-import { load, save, addMatch, loadWeapons, saveWeapons, weaponsAnswer } from "./profile.js";
+import { load, save, addMatch, loadWeapons, saveWeapons, weaponsAnswer, weaponAt, WEAPON_WORDS } from "./profile.js";
 
 export class Progress {
   constructor() { this.round = -1; this.recorded = 0; this.last = null; this.reset(0, 0); }
@@ -16,8 +16,8 @@ export class Progress {
     this.seen = 0;                 // the round's kills already counted
     this.base = null;              // the seat's counters on the last snapshot
     this.sum = { kills: 0, deaths: 0, shots: 0, hits: 0, damage: 0, streak: 0, best: 0, longest: 0, weapons: [0, 0, 0, 0, 0, 0] };
-    // r240: kills, shots and hits by weapon slot (0..7): shots and hits go to what the seat held when they rose
-    this.byWeapon = new Array(24).fill(0);
+    // r240: kills, shots and hits by weapon slot (0..8; weaponAt says where): shots and hits go to what the seat held when they rose
+    this.byWeapon = new Array(WEAPON_WORDS).fill(0);
   }
   // wire: the snapshot's bytes; snap: snapOf(wire); t: seconds; tracker: the round's numbers.
   observe(wire, snap, t, tracker) {
@@ -35,7 +35,7 @@ export class Progress {
         else if (k.killer === own) {
           ++s.kills; s.best = Math.max(s.best, ++s.streak); s.longest = Math.max(s.longest, k.distance || 0);
           if (k.weapon >= 0 && k.weapon < 6) ++s.weapons[k.weapon];
-          if (k.weapon >= 0 && k.weapon < 8) ++this.byWeapon[k.weapon];
+          if (k.weapon >= 0 && k.weapon < 9) ++this.byWeapon[weaponAt(0, k.weapon)];
         }
       }
       if (p && p.seen) {
@@ -43,8 +43,8 @@ export class Progress {
         if (was && this.base) {
           s.shots += Math.max(0, now[0] - this.base[0]); s.hits += Math.max(0, now[1] - this.base[1]); s.damage += Math.max(0, now[2] - this.base[2]);
           const row = 64 + 128 * own, weapon = w.getInt32(row + 20, true), vehicle = w.getInt32(row + 28, true);
-          const slot = vehicle >= 0 ? 5 : weapon >= 0 && weapon < 5 ? weapon : weapon === 5 || weapon === 6 ? weapon + 1 : -1;
-          if (slot >= 0) { this.byWeapon[8 + slot] += Math.max(0, now[0] - this.base[0]); this.byWeapon[16 + slot] += Math.max(0, now[1] - this.base[1]); }
+          const slot = vehicle >= 0 ? 5 : weapon >= 0 && weapon < 5 ? weapon : weapon >= 5 && weapon <= 7 ? weapon + 1 : -1;
+          if (slot >= 0) { this.byWeapon[weaponAt(1, slot)] += Math.max(0, now[0] - this.base[0]); this.byWeapon[weaponAt(2, slot)] += Math.max(0, now[1] - this.base[1]); }
         }
         this.base = now;
       }

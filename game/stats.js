@@ -18,7 +18,7 @@ export { seatName };
 export const MODE_TEAMS = 1;
 // Weapon slots 0..4 as the HUD names them; 5 is a vehicle (run over or rammed). The page's own
 // words come from chads-match-text now; these stay for the reference copies under tools/reference.
-export const WEAPON_NAMES = ["AR-15", "Laser Rifle", "Mace Rocket Launcher", "Frag Grenade", "Sniper Rifle", "Vehicle", "Shard Cannon", "Gel Launcher"];
+export const WEAPON_NAMES = ["AR-15", "Laser Rifle", "Mace Rocket Launcher", "Frag Grenade", "Sniper Rifle", "Vehicle", "Shard Cannon", "Gel Launcher", "Energy Katana"];
 export const SHORT_WEAPONS = ["AR-15", "Laser", "Rocket", "Grenade", "Sniper", "Vehicle"];
 
 // std::lround (half away from zero), for the page's own labels.
@@ -28,10 +28,10 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 // The module (game/shipped.js says how it is read on the page, in a worker and under Node).
 const body = await (async () => { const files = await shipped("chads-stats"); return new MosaicInstance(files.module, files.meta); })();
 // The module's layout (chads-stats.hlir's header).
-// r239: eight weapon slots (0..4 the guns, 5 a vehicle, 6 the Shard Cannon, 7 the Gel Launcher).
-export const WEAPON_SLOTS = 8;
-const ROW = 224, SNAP = 104, STATE_AT = 88, BEFORE_AT = 4568, NOW_AT = 6648, OBSERVE_BYTES = 8728;
-const PLAYERS_OUT = 56, KILLS_OUT = 4536, KILL = 48, HIGHLIGHT = 80, MAX_KILLS = 2048;
+// r250: nine weapon slots (0..4 the guns, 5 a vehicle, 6 the Shard Cannon, 7 the Gel Launcher, 8 the Energy Katana).
+export const WEAPON_SLOTS = 9;
+const ROW = 240, SNAP = 104, STATE_AT = 88, BEFORE_AT = 4888, NOW_AT = 6968, OBSERVE_BYTES = 9048;
+const PLAYERS_OUT = 56, KILLS_OUT = 4856, KILL = 48, HIGHLIGHT = 80, MAX_KILLS = 2048;
 const NUMBERS = ["kills", "deaths", "streak", "best_streak", "damage_taken", "firing_ticks", "jet_seconds", "longest_kill", "shots", "hits", "dealt"];
 const SNAP_NUMBERS = [["x", 8], ["z", 16], ["health", 24], ["kills", 32], ["deaths", 40], ["fuel", 56], ["weapon", 64], ["vehicle", 72], ["shots", 80], ["hits", 88], ["dealt", 96]];
 const word = (d, at, n) => { d.setUint32(at, n, true); d.setUint32(at + 4, 0, true); };

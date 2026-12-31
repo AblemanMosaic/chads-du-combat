@@ -177,7 +177,7 @@ export class Hud {
     for (let i = 0; i < PLAYERS; ++i) {
       const p = WIRE.PLAYERS_AT + WIRE.PLAYER * i, at = PLAYERS_AT + 48 * i;
       v.setUint32(at, w.getUint32(p, true), true); v.setInt32(at + 4, w.getInt32(p + 4, true), true);
-      v.setInt32(at + 8, w.getInt32(p + 20, true), true); v.setUint32(at + 12, w.getUint32(p + 40, true), true);
+      v.setInt32(at + 8, w.getInt32(p + 20, true), true); v.setUint32(at + 12, w.getInt32(p + 20, true) === 7 ? w.getUint32(p + 24, true) & 31 : w.getUint32(p + 40, true), true);      // r250: the katana's rush in place of a reload
       v.setInt32(at + 16, w.getInt32(p + 28, true), true); v.setInt32(at + 20, w.getInt32(p + 8, true), true);
       v.setFloat64(at + 24, w.getFloat64(p + 48, true), true); v.setFloat64(at + 32, w.getFloat64(p + 88, true), true);
       v.setFloat64(at + 40, w.getFloat64(p + 56, true), true);

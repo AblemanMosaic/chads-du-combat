@@ -5,12 +5,12 @@
  "arenaBase": 42208,
  "fuel": "6000000",
  "memoryBytes": 161760,
- "functions": 23,
+ "functions": 24,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "9152cc1e81db16f4b2001c40b0ae846fa3a2549ad3037276c1e48317bbad5ef4",
- "js_bytes": 25874,
+ "js_sha256": "acf72f134df691e18d8d0e98a184aacd0390eb4a0bb1477a32cd34690ae256a9",
+ "js_bytes": 29456,
  "name": "chads-synth",
- "wasm_sha256": "9152cc1e81db16f4b2001c40b0ae846fa3a2549ad3037276c1e48317bbad5ef4",
- "hlir_sha256": "a1e42450922db7571045656dbcdaa8267526e49c43e67d81337cce1ffa6569eb"
+ "wasm_sha256": "acf72f134df691e18d8d0e98a184aacd0390eb4a0bb1477a32cd34690ae256a9",
+ "hlir_sha256": "2bb698250f79cfbe5e68af0a2d2bbf8cfa8c1dd25ef5d716e32a7eb72e5de03f"
 }

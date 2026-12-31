@@ -14,7 +14,8 @@ export const VISUAL_NAMES = [
   "hill-open", "hill-red", "hill-blue", "hill-both", "hill-next",   // r234: King of the Hill
   "pickup-health", "pickup-double", "pickup-speed", "pickup-armour",   // r235: pickups
   "gun-5", "gun-6", "hands-5", "hands-6",   // r239: the Shard Cannon and the Gel Launcher
-  "head-big",                               // r240: Big Heads (r241: named here too; the r240 page refused the pack)
+  "head-big", "gun-7", "hands-7",   // r250: the Energy Katana
+                                         // r240: Big Heads (r241: named here too; the r240 page refused the pack)
 ];
 export const CAST_POSES = 19;
 export const COSTUMES = 17;

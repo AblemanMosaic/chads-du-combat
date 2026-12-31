@@ -1,7 +1,7 @@
 // The player's controls (arena-control-native.cpp). r214: the rules are the Mosaic module
 // chads-control (chads-control.hlir): which keys are down, the look angles, the press counters
 // and each frame's control record. This only reports the raw events to it and reads the answers.
-// Keys: W/S/A/D, arrows, Space jump / jetpack, Shift sprint, 1-5 weapons, E use, R reload, F or
+// Keys: W/S/A/D, arrows, Space jump / jetpack, Shift sprint, 1-8 weapons, E use, R reload, F or
 // the left button fire, right button aim / scope.  r238: G or the right button alt fire (the
 // right button scopes the sniper rifle instead).
 import { MosaicInstance, loadModule } from "../engine/mosaic.js";

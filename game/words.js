@@ -11,6 +11,7 @@
 import { MosaicInstance } from "../engine/mosaic.js";
 import { instantiate } from "../engine/chads-match-text.bindings.js";
 import { shipped } from "./shipped.js";
+import { weaponAt } from "./profile.js";
 
 const files = await shipped("chads-match-text");
 const fromUtf8 = new TextDecoder(), utf8 = new TextEncoder(), line = new Uint8Array(512);
@@ -132,8 +133,9 @@ export function drawEnd(hud, a, countdown, mode, bots, rows, own = null) {
 }
 // r240: [slot, accuracy %] of the three slots with the most shots in a kills/shots/hits record of 24
 export function ownAccuracy(r) {
-  return [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => r && r[8 + k] > 0).sort((a, b) => r[8 + b] - r[8 + a] || a - b).slice(0, 3)
-    .map((k) => [k, Math.floor(Math.min(r[16 + k], r[8 + k]) * 100 / r[8 + k])]);
+  const shots = (k) => r[weaponAt(1, k)], hits = (k) => r[weaponAt(2, k)];
+  return [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((k) => r && shots(k) > 0).sort((a, b) => shots(b) - shots(a) || a - b).slice(0, 3)
+    .map((k) => [k, Math.floor(Math.min(hits(k), shots(k)) * 100 / shots(k))]);
 }
 // r240: the hit marker (age in ms, kind 0 a hit 1 a kill), the damage marks ([sector, age ms],
 // at most 4) and the status feed ([kind, a, b, c, age ms], at most 5), drawn by the module's op 10.

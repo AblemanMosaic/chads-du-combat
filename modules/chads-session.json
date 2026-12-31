@@ -8,9 +8,9 @@
  "functions": 6,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "70b3e9da1149784037f64d77be477c8365a352fdaf035692285b7a4421ed9bdf",
+ "js_sha256": "9fd37fe3a29f9caef3f06fb550079d679405b7ae9bbef95c773c4efa98b3727d",
  "js_bytes": 5030,
  "name": "chads-session",
- "wasm_sha256": "70b3e9da1149784037f64d77be477c8365a352fdaf035692285b7a4421ed9bdf",
- "hlir_sha256": "34fb838c44c57cc8fe6421aec4f6b7a448858e65db497750f282b65b9213b9db"
+ "wasm_sha256": "9fd37fe3a29f9caef3f06fb550079d679405b7ae9bbef95c773c4efa98b3727d",
+ "hlir_sha256": "0008e6606cd8b72cf067b093429712f608f6420e5c01b0343d33b8b3852eb337"
 }

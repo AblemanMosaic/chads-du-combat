@@ -231,4 +231,6 @@ export const P = {
   host_kept: 228,
   range_label: 229,
   range_help: 230,
+  profile_w8: 231,
+  mode_weapon_ladder: 232,
 };

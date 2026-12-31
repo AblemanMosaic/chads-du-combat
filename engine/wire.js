@@ -190,7 +190,7 @@ export function parseControls(line) {
   const int = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
   if (!int(f, -1, 1) || !int(r, -1, 1) || typeof yaw !== "number" || yaw < -PI || yaw > PI || typeof pitch !== "number"
       || pitch < -PITCH || pitch > PITCH || typeof fire !== "boolean" || typeof sprint !== "boolean" || typeof jump !== "boolean"
-      || !int(steer, -1, 1) || !int(weapon, -1, 6) || !int(use, 0, 0x7fffffff) || !int(reload, 0, 0x7fffffff)
+      || !int(steer, -1, 1) || !int(weapon, -1, 7) || !int(use, 0, 0x7fffffff) || !int(reload, 0, 0x7fffffff)
       || !int(press, 0, 0x7fffffff) || !int(travelTo, -1, 16 + PLAYERS - 1) || (travelTo > 3 && travelTo < 16)
       || !int(travelPress, 0, 0x7fffffff)) return null;
   const b = new Uint8Array(64), v = new DataView(b.buffer);

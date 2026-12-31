@@ -20,7 +20,7 @@ import { WIRE_BYTES } from "../engine/world.js";
 const RATE = 22050, DRY = 8, VARIANTS = 4, BANDS = 6;
 const FLAG_CAPTURED = 12;   // r233: kinds 9..12 are capture the flag's calls (band byte: the flag's team)
 const RINGING = 13;        // r237: the ringing after a blast close by (band byte 0 or 1)
-const LAST_KIND = 15;      // r240: 14 a hit, 15 a kill confirmed (the hit feedback), the last kinds
+const LAST_KIND = 18;      // r240: 14 a hit, 15 a kill confirmed (the hit feedback); r250: 16 a katana's swing, 17 its rush, 18 a shot its shield stopped
 const shipped = await loadModule("chads-synth");
 const synth = new MosaicInstance(shipped.module, shipped.meta);
 export const synthStats = { waves: 0, refused: 0, fuel: 0 };

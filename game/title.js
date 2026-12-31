@@ -31,10 +31,12 @@ export const hostFlags = (choice) => choice !== 1 && choice !== 2;
 // r235: + 48 * pickups (0 on, 1 off) in the options, and Domination as mode 8 (9 in low gravity),
 // written from 768 up: 768 + (mode - 8) + 8 * options.
 // r237: Elimination is mode 10 (11 in low gravity), written so too.
+// r250: the Weapon Ladder is mode 12 (13 in low gravity), written so too: free for all always.
 // r240: above all that, 1536 * the mutator (0 none, 1 Instakill, 2 Vampire, 3 Big Heads, 4 Weapon
 // of the Round).
 export function modeRules(word, flags, teamsMap = false) {
   const mode = word % 8 + 8 * Math.floor((word % 1536) / 768), o = Math.floor(word / 8) % 96;
+  if (mode >= 12) return { ...modeRules(word - (word % 8) - 768 * (Math.floor(word / 768) % 2) + (mode === 13 ? 3 : 0), false), ladder: true };
   const kind = mode >= 10 ? 5 : mode >= 8 ? 4 : mode >= 6 ? 3 : mode % 3;
   return { teams: teamsMap || kind !== 0, ctf: kind === 2 && flags, hill: kind === 3, dom: kind === 4, elim: kind === 5,
            low: mode >= 10 ? mode === 11 : mode >= 8 ? mode === 9 : mode >= 6 ? mode === 7 : mode >= 3,
@@ -159,16 +161,17 @@ export function profileLines(words) {
   if (line) lines.push(line);
   return lines;
 }
-const WEAPON_NAMES = () => [P.profile_w0, P.profile_w1, P.profile_w2, P.profile_w3, P.profile_w4, P.profile_w5, P.profile_w6, P.profile_w7];
+const WEAPON_NAMES = () => [P.profile_w0, P.profile_w1, P.profile_w2, P.profile_w3, P.profile_w4, P.profile_w5, P.profile_w6, P.profile_w7, P.profile_w8];
 export function weaponsLine(record = null) {
   let r = record;
   try { if (!r) r = profile.loadWeapons(); } catch { return ""; }
-  const used = [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => r[k] > 0 || r[8 + k] > 0)
-    .sort((a, b) => r[b] - r[a] || r[8 + b] - r[8 + a] || a - b).slice(0, 4);
+  const n = (kind, k) => r[profile.weaponAt(kind, k)];
+  const used = [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((k) => n(0, k) > 0 || n(1, k) > 0)
+    .sort((a, b) => n(0, b) - n(0, a) || n(1, b) - n(1, a) || a - b).slice(0, 4);
   if (!used.length) return "";
   const names = WEAPON_NAMES();
   return say(P.profile_weapons) + used.map((k) => say(P.profile_sep) + say(names[k])
-    + (r[8 + k] > 0 ? say(P.profile_weapon_numbers, r[k], Math.floor(r[16 + k] * 100 / r[8 + k])) : say(P.profile_weapon_kills, r[k]))).join("");
+    + (n(1, k) > 0 ? say(P.profile_weapon_numbers, n(0, k), Math.floor(n(2, k) * 100 / n(1, k))) : say(P.profile_weapon_kills, n(0, k)))).join("");
 }
 // The chosen look's place among the open looks (1 the first) and how many are open.
 export function lookPlace(words) {

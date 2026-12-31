@@ -508,14 +508,20 @@ function feedObserve(w, added, now) {
   }
   if (mutator === 4) {
     const held = w.getInt32(64 + 128 * (w.getUint32(4, true) % 20) + 20, true);
-    if (held >= 0 && held <= 6 && held !== 3 && held !== S.feedWeapon) {
+    if (held >= 0 && held <= 7 && held !== 3 && held !== S.feedWeapon) {
       S.feedWeapon = held; S.feed.push([3, held < 5 ? held : held + 1, 0, 0, now]);
+    }
+  }
+  if ((w.getUint32(10228, true) >>> 7 & 3) === 3) {      // r250: the Weapon Ladder: each new rung of the seat shown
+    const at = 64 + 128 * (w.getUint32(4, true) % 20), held = w.getInt32(at + 20, true);
+    if (held >= 0 && held <= 7 && held !== S.feedWeapon) {
+      S.feedWeapon = held; S.feed.push([4, held < 5 ? held : held + 1, Math.min(8, Math.max(0, w.getInt32(at + 8, true)) + 1), 0, now]);
     }
   }
   const kills = scan.tracker.kills;
   for (let i = Math.max(0, kills.length - added); i < kills.length; ++i) {
     const k = kills[i];
-    S.feed.push([1, k.killer >= 0 && k.killer < 20 ? k.killer : 99, k.victim, k.weapon >= 0 && k.weapon < 8 ? k.weapon : 99, now]);
+    S.feed.push([1, k.killer >= 0 && k.killer < 20 ? k.killer : 99, k.victim, k.weapon >= 0 && k.weapon < 9 ? k.weapon : 99, now]);
   }
   while (S.feed.length && (S.feed.length > 5 || now - S.feed[0][4] >= 5000)) S.feed.shift();
 }
@@ -761,7 +767,7 @@ function overlay(wire, live) {
       drawLinks(hud, !killcam.statsOpen, dv.getUint32(52, true) === 1, dv.getUint32(10224, true), S.ownSlot, rows);
   }
   if (S.range && !S.paused && !killcam.statsOpen)
-    drawRange(hud, { ...S.range, bestDown: S.range.best.down, bestAccuracy: S.range.best.accuracy }, Math.max(0, Math.min(6, live ? control.weapon : player(wire, 0).weapon)));
+    drawRange(hud, { ...S.range, bestDown: S.range.best.down, bestAccuracy: S.range.best.accuracy }, Math.max(0, Math.min(7, live ? control.weapon : player(wire, 0).weapon)));
   // Talk: E beside a contact (the Market Annex's or Town's people).
   const map = dv.getUint32(0, true), slot = dv.getUint32(4, true);
   const self = player(wire, slot < 4 ? slot : 0);
@@ -944,7 +950,7 @@ booted.catch((e) => { statusLine.textContent = say(P.could_not_load) + e.message
 // picks them (o.styles): 0 mixed (1024 alone), 1 plain (no 1024), 2..5 every bot aggressive,
 // careful, a hunter or a flyer (1024 and the personality in the three bits from 2048).
 // r234: King of the Hill (16384, a team game), and the match's options: the score (bits from
-// 32768: 1 short, 2 long), the time limit (from 131072: 1..3 five, ten, fifteen minutes) and the
+// 32768: 1 short, 2 long, r250: 3 the Weapon Ladder, free for all only), the time limit (from 131072: 1..3 five, ten, fifteen minutes) and the
 // weapons (from 524288: 1 rockets, 2 laser, 3 sniper rifles).
 // r235: Domination (4194304, a team game, not with the flags or the hill) and the pickups (8388608).
 // r237: Elimination (2097152, a team game, not with the flags, the hill or the points).
@@ -954,7 +960,7 @@ function modeOf(o, battle) {
   const styles = battle ? (o.styles | 0) : 1;
   return (o.teams || o.ctf || o.hill || o.dom || o.elim ? 1 : 0) | (o.low ? 256 : 0) | (o.ctf ? 512 : 0)
     | (styles === 1 ? 0 : 1024) | (styles >= 2 ? (styles - 1) << 11 : 0)
-    | (o.hill && !o.ctf ? 16384 : 0) | ((o.score | 0) % 3) * 32768 | ((o.time | 0) & 3) * 131072 | ((o.weapons | 0) & 3) * 524288
+    | (o.hill && !o.ctf ? 16384 : 0) | (o.ladder ? 3 : (o.score | 0) % 3) * 32768 | ((o.time | 0) & 3) * 131072 | ((o.weapons | 0) & 3) * 524288
     | (o.dom && !o.ctf && !o.hill ? 4194304 : 0) | (o.picks ? 8388608 : 0)
     | (o.elim && !o.ctf && !o.hill && !o.dom ? 2097152 : 0)
     | ((o.mutator | 0) % 5) * 16777216 | ((o.series | 0) % 3) * 134217728;
