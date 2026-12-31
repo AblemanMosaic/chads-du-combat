@@ -147,8 +147,8 @@ export function pack(sections) {
 export function snapshotOf(sections, out = new ArrayBuffer(WIRE_BYTES)) {
   const h = sections[0];
   // r232: 46 with match options; r234: 48 (the options in two bytes, a timed round's clock);
-  // r235: 54 with Domination, 118 with the pickups, 124 with both
-  if (sections.length !== 9 || ![32, 46, 48, 54, 118, 124].includes(h.length)) return null;
+  // r235: 54 with Domination, 118 with the pickups, 124 with both; r246: and 8 more with a series
+  if (sections.length !== 9 || ![32, 46, 48, 54, 56, 62, 118, 124, 126, 132].includes(h.length)) return null;
   // The largest section that passes is 255 rows; one too long to cross is refused like any other.
   for (let index = 1; index < 9; ++index) if (sections[index].length > SECTION_MOST) return null;
   command(4, 0);

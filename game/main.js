@@ -18,10 +18,10 @@ import { Sound, SoundCues, DRY } from "./audio.js";
 import { saveReplay, listReplays, loadReplay, pruneReplays } from "./replays.js";
 import { parseRecord, readFile as readMapFile, fileBytes as mapFileBytes, refusals as mapRefusals, pieces as mapPieces, Arrival as MapArrival, worldMesh } from "./mapfile.js";      // r242: a map from the editor
 import { controlBytes } from "../engine/engine.js";
-import { worldRecords, hudMap, wireSnapshot, MAP_KEYS, MAP_TITLES, WIRE_BYTES, PLAYERS } from "../engine/world.js";
+import { worldRecords, hudMap, wireSnapshot, seriesOf, MAP_KEYS, MAP_TITLES, WIRE_BYTES, PLAYERS } from "../engine/world.js";
 import { ReplayScan, snapOf, lround } from "./stats.js";
 import * as voting from "../engine/vote.js";      // r243
-import { drawVote, drawFeedback, ownAccuracy, drawEnd, drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner as drawWatchingWords, drawNoHighlights, drawFlagCall, drawPanel, drawTimeline, seatName } from "./words.js";
+import { drawSeries, drawVote, drawFeedback, ownAccuracy, drawEnd, drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner as drawWatchingWords, drawNoHighlights, drawFlagCall, drawPanel, drawTimeline, seatName } from "./words.js";
 import { KillCam, statsRows } from "./killcam.js";
 import * as keys from "./keys.js";
 import * as director from "./director.js";   // r234: the watch camera's director
@@ -418,7 +418,7 @@ function voteObserve(w, on, m) {
     const vote = S.vote; S.vote = null;
     if (S.mode === "client") return;
     const map = vote.choices[voteCount(vote, m.peers).winner];
-    if (map !== vote.choices[0]) moveMatch(map, w.getUint32(8, true) + 1);
+    if (map !== vote.choices[0]) moveMatch(map, w.getUint32(8, true), seriesOf(w));      // r246: the next round has begun: its number goes on (it skipped one)
   }
 }
 // peers: [id, seat] of the players still here, when known
@@ -440,7 +440,7 @@ function votePrime() {
 }
 // The host's match goes on on another map: a new match with the same settings, the same players
 // and links; the one that ended is kept as its own replay.
-async function moveMatch(map, round) {
+async function moveMatch(map, round, series) {
   if (S.moving) return;
   S.moving = true;
   const cfg = S.cfg, lan = S.lan, help = S.helpText, still = () => S.phase === "playing" && S.cfg === cfg;
@@ -452,11 +452,14 @@ async function moveMatch(map, round) {
     if (!still()) return;
     S.replayKey = null;
     const next = { ...cfg, map, round, seed: crypto.getRandomValues(new Uint32Array(1))[0] };
+    delete next.series; delete next.from;
+    if (series) { next.series = String(series); next.from = S.ownSlot; }      // r246: the rounds won so far, and the host's seat they were won in
+    const seats = lan ? Object.fromEntries([...lan.peers].map(([id, p]) => [id, p.seat])) : null;
     const carry = lan ? [...lan.peers].filter(([, p]) => p.link.open).sort((a, b) => a[1].seat - b[1].seat).map(([id]) => id) : [];
     resetMatch(next, "live");
     S.lan = lan;
     const started = waitFor("snapshot");
-    worker.postMessage({ type: "start", cfg: next, carry });
+    worker.postMessage({ type: "start", cfg: next, carry, seats });
     await started;
     if (S.phase !== "playing") return;
     enterPlay(help);
@@ -738,6 +741,10 @@ function overlay(wire, live) {
     hud.fill(0, 0, 1200, 40, 0x0A1116);
     hud.text(say(P.chads_du_combat_part_deux), 16, 5, 930, 35, 0xFFB455, 0, 0);
   }
+  // r246: the match series: one line under the frame rate, the standings between rounds
+  // (over the kill cam, too, as the match stands now)
+  const sv = live && S.current ? new DataView(S.current) : dv, series = S.paused ? 0n : seriesOf(sv);
+  if (series) drawSeries(hud, series, sv.getUint32(52, true), sv.getUint32(10224, true), !live || S.watching || watcherPage() ? 99 : S.ownSlot, sv.getInt32(16, true) >= 0);
   // r243: the vote for the next map; the counts are the host's to show
   if (S.vote && live && !S.paused)
     drawVote(hud, S.vote.own, S.vote.choices, S.mode === "client" ? null : voteCount(S.vote).counts, S.vote.until - seconds);
@@ -850,6 +857,7 @@ booted.catch((e) => { statusLine.textContent = say(P.could_not_load) + e.message
 // r235: Domination (4194304, a team game, not with the flags or the hill) and the pickups (8388608).
 // r237: Elimination (2097152, a team game, not with the flags, the hill or the points).
 // r240: the mutator (16777216 * 1..4: Instakill, Vampire, Big Heads, Weapon of the Round).
+// r246: the match series (134217728 * 1..2: best of three, best of five).
 function modeOf(o, battle) {
   const styles = battle ? (o.styles | 0) : 1;
   return (o.teams || o.ctf || o.hill || o.dom || o.elim ? 1 : 0) | (o.low ? 256 : 0) | (o.ctf ? 512 : 0)
@@ -857,7 +865,7 @@ function modeOf(o, battle) {
     | (o.hill && !o.ctf ? 16384 : 0) | ((o.score | 0) % 3) * 32768 | ((o.time | 0) & 3) * 131072 | ((o.weapons | 0) & 3) * 524288
     | (o.dom && !o.ctf && !o.hill ? 4194304 : 0) | (o.picks ? 8388608 : 0)
     | (o.elim && !o.ctf && !o.hill && !o.dom ? 2097152 : 0)
-    | ((o.mutator | 0) % 5) * 16777216;
+    | ((o.mutator | 0) % 5) * 16777216 | ((o.series | 0) % 3) * 134217728;
 }
 async function play(o) {
   await booted;
@@ -1056,7 +1064,7 @@ function hostSendWatchers(m, frameBytes, smoke) {
   for (const w of r.failed) { w.why = say(P.watcher_failed); w.link.end(); }
 }
 // r232: a watch invite's link opened: held among the watchers, or refused when 6 are watching.
-function hostWatcherOpen(id, link) {
+function hostWatcherOpen(id, link, who) {
   if (!S.lan.watchers.full) sendMap(link);
   const w = S.lan.watchers.add(id, link, performance.now());
   if (!w) {
@@ -1065,7 +1073,8 @@ function hostWatcherOpen(id, link) {
     hostWatcherSay(say(P.watch_full));
     return;
   }
-  w.name = say(P.watcher) + w.number;
+  w.name = say(P.watcher) + w.number + (who ? " " + (who.friend || who.name) : "");
+  w.who = who;                               // r246: so that a removed watcher's key stays out
   hostWatcherSay(w.name + say(P.watcher_connected));
 }
 // The invite screen, when it is open: the list again, a new invite for the next person, then the line.
@@ -1116,9 +1125,9 @@ function hostAttach(invite) {
     const why = signed.checkOpened(S.lan, invite);
     if (why) { link.end(); if (lanScreens.mode === "host") lanScreens.reinvite().then(() => lanScreens.status(signed.whyText(why))); return; }
     // r232: a watcher is no peer: the worker (the match) hears of no join, line or drop of theirs.
-    if (invite.watch) { watcher = true; hostWatcherOpen(id, link); return; }
+    if (invite.watch) { watcher = true; hostWatcherOpen(id, link, invite.who || null); return; }
     const peer = { id, link, seat: -1, sent: null, seq: 0, held: 0, log: [], name: say(P.player, ++S.lan.names), state: "joining", lines: 0, who: invite.who || null };
-    if (peer.who) peer.name += " " + peer.who.name;
+    if (peer.who) peer.name += " " + (peer.who.friend || peer.who.name);
     sendMap(link);
     S.lan.peers.set(id, peer);
     worker.postMessage({ type: "peer-join", id, facts: invite.facts });
@@ -1176,7 +1185,7 @@ function openInvite() {
       return code;
     },
     accept: async (code) => { if (!S.lan.invite) throw new Error(say(P.make_a_new_invite_first)); await S.lan.invite.accept(code); },
-    players: () => (S.lan ? [...S.lan.peers.values()].map((p) => ({ name: p.name, state: p.state, who: p.who && p.who.name, remove: p.who ? () => { S.lan.removed.add(p.who.key); p.link.end(); } : null })) : []),
+    players: () => (S.lan ? [...S.lan.peers.values()].map((p) => ({ name: p.name, state: p.state, who: p.who && (p.who.friend || p.who.name), remove: p.who ? () => { S.lan.removed.add(p.who.key); p.link.end(); } : null })) : []),
     // r245: anyone with the link, or signed players only; from now on, for this match
     signed: () => !!(S.lan && S.lan.signed),
     ownName: () => (ownKey ? ownKey.name + (ownKey.kept ? "" : say(P.signed_not_kept)) : ""),
@@ -1199,6 +1208,9 @@ function openInvite() {
       return "";
     },
     watchers: () => (S.lan ? S.lan.watchers.size : 0),
+    // r246: each watcher, to be removed; a signed one's key is not let into this match again
+    watching: () => (S.lan ? [...S.lan.watchers.values()].map((w) => ({ name: w.name, remove: () => { if (w.who) S.lan.removed.add(w.who.key); w.link.end(); } })) : []),
+    known: friendsList,
     test: async () => connectionText(await testConnection()),
     done: () => {},
   });
@@ -1207,20 +1219,26 @@ function openInvite() {
 // r245: a signed answer is good: the host sees whose it is and says yes or no. The match pauses as
 // it does for the invite screen, so the pointer is free.
 let ownKey = null;
+// r246: "Players I know": the keys met before, with the names this player gives them
+const friendsList = () => lanScreens.friends({ known: signed.known, name: signed.nameFriend, forget: signed.forget });
+// The name box on the two questions: what to call this key, kept when the answer is yes.
+const nameBox = (key) => ({ label: say(P.friend_call), value: signed.friendOf(key), keep: (text) => signed.nameFriend(key, text) });
 async function askHost(match, invite, who) {
   if (S.lan !== match || match.invite !== invite || S.phase !== "playing") return false;
   if (!S.paused) openMenu();
-  const yes = await lanScreens.ask(say(P.ask_host_heading), [[who.name, "who"], [who.watch ? say(P.ask_host_watch) : say(P.ask_host_play)], [who.seen], [say(P.signed_meaning), "note"]],
-    say(P.let_them_in), say(P.refuse));
+  const yes = await lanScreens.ask(say(P.ask_host_heading), [[who.name, "who"], ...(who.friend ? [[say(P.friend_known, who.friend), "friend"]] : []), [who.watch ? say(P.ask_host_watch) : say(P.ask_host_play)], [who.seen], [say(P.signed_meaning), "note"]],
+    say(P.let_them_in), say(P.refuse), nameBox(who.key));
+  if (yes) who.friend = signed.friendOf(who.key);
   return yes && S.lan === match && match.invite === invite;
 }
 // The joining player's side: who signed the invite, before anything is connected. null: declined.
 async function askGuest(code) {
   const invite = await signed.readInvite(code), by = await signed.signer();
   const minutes = Math.max(1, Math.round((invite.ends - Date.now() / 1000) / 60));
-  const yes = await lanScreens.ask(say(P.ask_guest_heading), [[invite.name, "who"], [invite.watch ? say(P.ask_guest_watch) : say(P.ask_guest_play)], [signed.seenText(invite.key)],
+  const key = signed.hex(invite.key), friend = signed.friendOf(key);
+  const yes = await lanScreens.ask(say(P.ask_guest_heading), [[invite.name, "who"], ...(friend ? [[say(P.friend_known, friend), "friend"]] : []), [invite.watch ? say(P.ask_guest_watch) : say(P.ask_guest_play)], [signed.seenText(invite.key)],
     [say(P.ask_guest_ends, minutes)], [say(P.ask_guest_yours, by.name + (by.kept ? "" : say(P.signed_not_kept)))], [say(P.signed_meaning), "note"]],
-    say(P.accept_and_sign), say(P.decline));
+    say(P.accept_and_sign), say(P.decline), nameBox(key));
   if (!yes) return null;
   signed.remember(invite.key);
   return invite;
@@ -1231,6 +1249,7 @@ let joiner = null;
 function openJoin(prefill = "") {
   if (lanScreens.open) return;
   lanScreens.join({
+    known: friendsList,
     connect: async (code, status, watching = false) => {
       await booted;
       const plain = windowsAddress(code);

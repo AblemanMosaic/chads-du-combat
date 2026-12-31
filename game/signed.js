@@ -7,7 +7,7 @@
 //
 // The bytes and every yes or no are the Mosaic module chads-admit's (engine/admit.js). Declared
 // platform parts here: WebCrypto (Ed25519, SHA-256, random bytes), IndexedDB, localStorage.
-import { readEnvelope, admit, INVITE, ANSWER, STEP } from "../engine/admit.js";
+import { readEnvelope, admit, cleanName, INVITE, ANSWER, STEP } from "../engine/admit.js";
 import { codeFromText, codeBytes, codeOf, codeText } from "./lan.js";
 import { say, P } from "./uitext.js";
 
@@ -66,6 +66,33 @@ export function remember(key) {
   try { localStorage.setItem(SEEN, JSON.stringify(Object.fromEntries(all))); } catch { /* no storage */ }
 }
 export const seenText = (key) => { const t = lastSeen(key); return t ? say(P.signed_seen, new Date(t * 1000).toLocaleDateString()) : say(P.signed_new); };
+
+// --- r246: the names this player gives keys, on this browser only ---------------------------------
+const FRIENDS = "chads-friends", KEY = /^[0-9a-f]{64}$/;
+const friendNames = () => { try { const o = JSON.parse(localStorage.getItem(FRIENDS) || "{}"); return new Map(Object.entries(o && typeof o === "object" ? o : {}).filter(([k, v]) => KEY.test(k) && typeof v === "string" && v)); } catch { return new Map(); } };
+export const friendOf = (keyHex) => friendNames().get(keyHex) || "";
+// Returns the name as it is kept ("" takes the name away); throws when another key has it.
+export function nameFriend(keyHex, text) {
+  const all = friendNames(), name = cleanName(text);
+  if (name && [...all].some(([k, v]) => k !== keyHex && v.toLowerCase() === name.toLowerCase())) throw new Error(say(P.friend_taken, name));
+  if (name) all.set(keyHex, name); else all.delete(keyHex);
+  try { localStorage.setItem(FRIENDS, JSON.stringify(Object.fromEntries(all))); } catch { throw new Error(say(P.friend_not_kept)); }
+  return name;
+}
+export function forget(keyHex) {
+  nameFriend(keyHex, "");
+  const all = seenKeys(); delete all[keyHex];
+  try { localStorage.setItem(SEEN, JSON.stringify(all)); } catch { /* no storage */ }
+}
+// Everyone this browser knows: the named first, then the last played with.
+export async function known() {
+  const names = friendNames(), seen = seenKeys(), out = [];
+  for (const k of new Set([...names.keys(), ...Object.keys(seen).filter((x) => KEY.test(x))])) {
+    const bytes = Uint8Array.from(k.match(/../g), (x) => parseInt(x, 16));
+    out.push({ key: k, code: await nameOf(bytes), name: names.get(k) || "", seen: seenText(bytes), at: Number(seen[k]) || 0 });
+  }
+  return out.sort((a, b) => (b.name ? 1 : 0) - (a.name ? 1 : 0) || a.name.localeCompare(b.name) || b.at - a.at);
+}
 
 // --- the envelopes ---------------------------------------------------------------------------------
 async function seal(kind, watch, ends, once, connection, answered, by) {
@@ -135,7 +162,7 @@ export async function checkAnswer(match, invite, text, asks) {
   };
   may();
   if (!e) { invite.facts = facts; return text; }
-  const who = { key: hex(e.key), name: await nameOf(e.key), seen: seenText(e.key), watch: e.watch };
+  const who = { key: hex(e.key), friend: friendOf(hex(e.key)), name: await nameOf(e.key), seen: seenText(e.key), watch: e.watch };
   facts.approved = await asks(who) === true;
   if (!facts.approved) throw new Error(say(P.signed_refused, who.name));
   may();

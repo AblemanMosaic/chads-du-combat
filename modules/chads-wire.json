@@ -8,9 +8,9 @@
  "functions": 37,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "531ff2eeac1ace310a863783a1466b7eb3575a0b0222475dab0ace86e6265193",
- "js_bytes": 32584,
+ "js_sha256": "54067ea6183d976830de40136c870db2bbf934d7fe62c5881d0d889ab946e0f5",
+ "js_bytes": 33048,
  "name": "chads-wire",
- "wasm_sha256": "531ff2eeac1ace310a863783a1466b7eb3575a0b0222475dab0ace86e6265193",
- "hlir_sha256": "2457086a62946f91d332d57811aded1c20dd6e0cdb399716a89693172e691b87"
+ "wasm_sha256": "54067ea6183d976830de40136c870db2bbf934d7fe62c5881d0d889ab946e0f5",
+ "hlir_sha256": "ecac66035ec55b06e04b57bcc6bd7216ffeda0c39d3b7fd1a877dc4648dc4df2"
 }

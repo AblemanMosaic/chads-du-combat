@@ -26,6 +26,10 @@ export class LanHostEngine extends MatchEngine {
     super.setup(cfg, record, tiles);
     this.battle = !cfg.practice;
     this.peers = new Map();          // id -> {seat, controls (64 bytes or null), request}
+    // r246: a series going on on a voted map: whose rounds each seat holds now (by the seat they
+    // had before), so that each player finds their own where they sit down
+    this.held = cfg.series && !(cfg.mode & 1) ? Array.from({ length: PLAYERS }, (_, i) => i) : null;
+    if (cfg.from > 0 && this.held) { this.bring(cfg.from, this.local); this.read(); }
   }
   human(slot) {
     if (slot === this.local) return true;
@@ -42,13 +46,23 @@ export class LanHostEngine extends MatchEngine {
     const s = new DataView(out.buffer, out.byteOffset, out.length).getBigUint64(0, true);
     if (s) throw new Error(`${label} refused (${s})`);
   }
+  // r246: the rounds the player of the last map's seat `from` won come to seat `to`
+  bring(from, to) {
+    if (!this.held) return;
+    const at = this.held.indexOf(from);
+    if (at < 0 || at === to) return;
+    this.status(this.must(one(88, at, to)), `rounds of ${from}`);
+    [this.held[at], this.held[to]] = [this.held[to], this.held[at]];
+  }
   // The accept loop: the seat the peer got, or -1 when the match is full.
-  join(id, yawOut) {
+  // from: the seat a player kept from the last map had there (r246)
+  join(id, yawOut, from = -1) {
     const { seat: slot, takeover } = seats.join(this.battle, this.humans(), this.bots, this.battle ? this.bots : 0);
     if (slot === PLAYERS) return -1;
     if (takeover) { this.status(this.must(one(80, slot)), `release ${slot}`); this.bots &= ~(1 << slot); }
     else this.status(this.must(one(61, slot)), `enter ${slot}`);
     this.peers.set(id, { seat: slot, controls: null, request: -1 });
+    if (from >= 0) this.bring(from, slot);
     this.read();
     if (yawOut) yawOut.yaw = new DataView(this.frame.buffer).getFloat64(4688 + 72 * slot + 24, true);
     return slot;
@@ -104,6 +118,7 @@ export class LanHostEngine extends MatchEngine {
     this.botsHash = v.getBigUint64(at + 24, true);
     this._reads(out, at + 32);
     this._rules();
+    this._ammo();                      // r246: the Shard Cannon's and the Gel Launcher's rounds, as step() does
     this.tick += 1;
     return plan;
   }

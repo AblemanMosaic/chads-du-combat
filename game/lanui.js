@@ -52,21 +52,63 @@ export class LanScreens {
   // r245: a yes or no question. Resolves true only for the yes button; Esc, the other button and
   // closing the screens are no. Neither button has the focus at first, so a key held down in the
   // match cannot answer it.
-  ask(heading, lines, yes, no) {
+  // r246: box (optional): {label, value, keep(text)}: a line to write in, kept when the answer is yes;
+  // when it cannot be (keep throws) the question stays, with the reason.
+  ask(heading, lines, yes, no, box = null) {
     if (this.answerAsk) this.answerAsk(false);
     return new Promise((resolve) => {
       const back = document.activeElement;
+      const field = box && el("input", { type: "text", id: "askName", class: "code", maxlength: "60", autocomplete: "off", spellcheck: "false", "aria-label": box.label });
+      if (field) field.value = box.value;
+      const why = el("p", { class: "hint", id: "askWhy", "aria-live": "polite", hidden: "" });
+      const accept = () => {
+        if (field && field.value !== box.value) { try { box.keep(field.value); } catch (e) { why.hidden = false; why.textContent = String(e && e.message || e); field.focus(); return; } }
+        done(true);
+      };
       const done = (ok) => { this.answerAsk = null; this.askVeil.hidden = true; this.askPanel.replaceChildren(); if (back && back.isConnected && back.focus) back.focus(); resolve(ok); };
       this.answerAsk = done;
       this.askPanel.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); done(false); } };
       this.askPanel.replaceChildren(
         el("h2", { id: "askHeading" }, heading),
         el("div", { id: "askText" }, ...lines.map(([text, cls]) => el("p", { class: cls || "line" }, text))),
-        el("div", { class: "buttons" }, el("button", { class: "primary", type: "button", id: "askYes", onclick: () => done(true) }, yes),
+        ...(field ? [el("div", { class: "name-row" }, el("span", { class: "label" }, box.label), field), why] : []),
+        el("div", { class: "buttons" }, el("button", { class: "primary", type: "button", id: "askYes", onclick: accept }, yes),
           el("button", { class: "plain", type: "button", id: "askNo", onclick: () => done(false) }, no)));
       this.askVeil.hidden = false;
       this.askPanel.focus();
     });
+  }
+  // r246: "Players I know", over whatever is shown: a name to give each key met before.
+  // actions: known() -> Promise<[{key, code, name, seen}]>, name(key, text) -> the name kept, forget(key)
+  async friends(actions) {
+    if (this.answerAsk) return;
+    const back = document.activeElement, list = el("div", { class: "friends" }), hint = el("p", { class: "hint", id: "friendsHint", "aria-live": "polite" });
+    const close = () => { this.answerAsk = null; this.askVeil.hidden = true; this.askPanel.replaceChildren(); if (back && back.isConnected && back.focus) back.focus(); };
+    this.answerAsk = close;
+    const fill = async () => {
+      const all = await actions.known();
+      list.replaceChildren(...(all.length ? all.map((f) => {
+        const box = el("input", { type: "text", class: "code", maxlength: "60", autocomplete: "off", spellcheck: "false", "aria-label": say(P.friend_name_of, f.code) });
+        box.value = f.name;
+        const save = async () => {
+          try { const name = actions.name(f.key, box.value); hint.textContent = name ? say(P.friend_saved, name) : say(P.friend_unnamed, f.code); box.value = name; }
+          catch (e) { hint.textContent = String(e && e.message || e); }
+        };
+        box.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } });
+        return el("div", { class: "friend" }, box, el("span", { class: "friend-key" }, el("b", {}, f.code), el("small", {}, f.seen)),
+          el("button", { class: "small", type: "button", onclick: save }, say(P.friend_save)),
+          el("button", { class: "small", type: "button", onclick: async () => {
+            try { actions.forget(f.key); await fill(); hint.textContent = say(P.friend_forgotten, f.name || f.code); } catch (e) { hint.textContent = String(e && e.message || e); }
+          } }, say(P.friend_forget)));
+      }) : [el("p", { class: "line" }, say(P.friends_none))]));
+    };
+    const ok = el("button", { class: "primary", type: "button", id: "friendsClose", onclick: close }, say(P.back));
+    this.askPanel.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); close(); } };
+    this.askPanel.replaceChildren(el("h2", { id: "askHeading" }, say(P.friends_head)), el("p", { class: "note", id: "askText" }, say(P.friends_note)), list, hint, el("div", { class: "buttons" }, ok));
+    await fill();
+    if (this.answerAsk !== close) return;
+    this.askVeil.hidden = false;
+    ok.focus();
   }
   copyButton(area) {
     const b = el("button", { class: "row-button", type: "button", onclick: async () => {
@@ -132,7 +174,7 @@ export class LanScreens {
     back.addEventListener("click", () => { actions.cancel(); this.close(); });
     this.panel.replaceChildren(
       el("h2", { id: "lanHeading" }, say(P.join_game)),
-      el("div", { class: "label" }, say(P.host_s_invite_link_or)),
+      el("div", { class: "label door-row" }, say(P.host_s_invite_link_or), ...(actions.known ? [el("button", { class: "row-button door", type: "button", id: "knownJoin", onclick: () => actions.known() }, say(P.friends_button))] : [])),
       code,
       el("div", { class: "buttons" }, connect, watch, back),
       answerRow, hint,
@@ -198,7 +240,7 @@ export class LanScreens {
     this.panel.replaceChildren(
       el("h2", { id: "lanHeading" }, say(P.host_game)),
       el("div", { class: "sub" }, say(P.one_invite_per_player_over)),
-      el("div", { class: "label door-row" }, say(P.t_1_invite_for_the_next), door),
+      el("div", { class: "label door-row" }, say(P.t_1_invite_for_the_next), el("span", {}, ...(actions.known ? [el("button", { class: "row-button door", type: "button", id: "knownHost", onclick: () => actions.known() }, say(P.friends_button)), " "] : []), door)),
       el("div", { class: "pair" }, invite, playLink, watchButton),
       el("div", { class: "label" }, say(P.t_2_the_player_s_answer)),
       el("div", { class: "pair" }, answer, add),
@@ -215,6 +257,8 @@ export class LanScreens {
       for (const p of players) if (p.remove) list.append(" ", el("button", { class: "small", type: "button", onclick: () => { p.remove(); this.refresh(); } }, say(P.remove_player, p.who)));
       const watching = actions.watchers ? actions.watchers() : 0;       // r232: nothing added while no one watches
       if (watching) list.append((players.length ? say(P.between_players) : " ") + say(P.watching_count) + watching);
+      // r246: a watcher can be removed too
+      for (const w of actions.watching ? actions.watching() : []) list.append(" ", el("button", { class: "small", type: "button", onclick: () => { w.remove(); this.refresh(); } }, say(P.remove_player, w.name)));
     };
     this.status = (text) => { hint.textContent = text; };
     this.reinvite = makeInvite;

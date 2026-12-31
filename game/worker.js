@@ -73,8 +73,8 @@ function hostPeers(now) {
       // the players of a match that moves to another map (kept) have been let in already
       const why = m.kept ? 0 : admit(STEP.seat, { ...m.facts, signedOnly });
       if (why) { post({ type: "peer-refused", id: m.id, why }); continue; }
-      events.push({ t: tick, j: m.id });
-      const seat = engine.join(m.id, o);
+      events.push({ t: tick, j: m.id, ...(m.from >= 0 ? { f: m.from } : {}) });      // r246: f, the seat they had
+      const seat = engine.join(m.id, o, m.from);
       if (seat < 0) { post({ type: "peer-full", id: m.id }); continue; }
       const last = new Uint8Array(64), v = new DataView(last.buffer);
       v.setFloat64(8, o.yaw, true); v.setInt32(40, -1, true); v.setInt32(56, -1, true);
@@ -133,7 +133,7 @@ function applyRecorded(e, ev, state) {
   let r = -1;
   while (state.index < ev.length && ev[state.index].t === e.tick) {
     const x = ev[state.index++];
-    if (x.j !== undefined) e.join(x.j);
+    if (x.j !== undefined) e.join(x.j, null, x.f);
     else if (x.d !== undefined) e.drop(x.d);
     else if (x.p !== undefined) { if (x.c) e.setControls(x.p, x.c); else e.requestSeat(x.p, x.r); }
     else if (x.c) state.held = x.c; else r = x.r;
@@ -379,7 +379,7 @@ onmessage = async (e) => {
       events = []; sentEvents = 0; lastRecorded = null; latest = null; request = -1; paused = false;
       // r243: a match moving to a voted map (carry) keeps its players: each joins the new match
       // first thing, by the seats they had, with the last request press seen from them
-      const stay = m.carry ? m.carry.filter((id) => peerLinks.has(id)).map((id) => ({ join: true, kept: true, id, press: peerLinks.get(id).seatPress })) : [];
+      const stay = m.carry ? m.carry.filter((id) => peerLinks.has(id)).map((id) => ({ join: true, kept: true, id, press: peerLinks.get(id).seatPress, from: m.seats ? m.seats[id] : -1 })) : [];
       peerQueue = stay; peerLinks.clear();
       if (!m.carry) signedOnly = false;      // r245
       if (m.type === "replay") {

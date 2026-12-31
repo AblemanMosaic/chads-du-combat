@@ -101,6 +101,10 @@ export function flagOf(wire, team) {
   return { state: p & 3, carrier: (p >>> 2) & 31, x: ((p >>> 7) & 4095) / 4 - 512, z: ((p >>> 19) & 4095) / 4 - 512,
            y: w.getUint32(64 + 128 * team + 124, true) / 20 - 100 };
 }
+// r246: a snapshot's match series: three bits of rounds won per seat (free for all) or for red and
+// blue, from bit 60 the length (1 best of three, 2 of five), bit 62 it is won.  0n: no series.
+const SERIES_AT = 64 + 128 * 19 + 44;
+export const seriesOf = (w) => (w.getUint32(10228, true) & 32 ? BigInt(w.getUint32(SERIES_AT, true)) | BigInt(w.getUint32(SERIES_AT + 80, true)) << 32n : 0n);
 export function wireSnapshot(frame, smoke, smokeCount, bots, slot, out = new ArrayBuffer(WIRE_BYTES), rules = null) {
   // r239: with the engine's ammo words after the frame when it has them
   const f = new DataView(frame.buffer, frame.byteOffset, frame.length >= FRAME_BYTES + AMMO_BYTES ? FRAME_BYTES + AMMO_BYTES : FRAME_BYTES);
@@ -221,7 +225,7 @@ export function wireSnapshot(frame, smoke, smokeCount, bots, slot, out = new Arr
   if (rules && rules[0]) {
     // r234: the options a snapshot carries (bits 0..2, 6..13: King of the Hill, the score, time and
     // weapon choices, overtime), and a timed round's seconds left plus one in row 2's flag word
-    w.setUint32(10228, rules[0] & 65503, true);   // r235: and 14 Domination, 15 pickups; r237: 3 Elimination; r240: 4 a mutator
+    w.setUint32(10228, rules[0] & 65535, true);   // r235: and 14 Domination, 15 pickups; r237: 3 Elimination; r240: 4 a mutator; r246: 5 a series
     w.setUint32(64 + 128 * 2 + 44, Math.floor(rules[0] / 65536) & 65535, true);
     for (let flag = 0; flag < 2; ++flag) {
       const r = 1 + 5 * flag;
@@ -240,6 +244,8 @@ export function wireSnapshot(frame, smoke, smokeCount, bots, slot, out = new Arr
       for (let seat = 0; seat < 20; ++seat)
         w.setUint32(64 + 128 * (3 + (seat >> 1)) + (seat & 1 ? 124 : 44), rules[41 + seat] & 16383, true);
     }
+    // r246: a match series: its tally (command 84's last word) in row 19's two spare words
+    if (rules[0] & 32) { w.setUint32(SERIES_AT, rules[61], true); w.setUint32(SERIES_AT + 80, rules[62], true); }
   }
   return out;
 }

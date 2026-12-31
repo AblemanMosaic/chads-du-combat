@@ -157,6 +157,10 @@ export function drawFeedback(hud, markerAge, markerKind, mode, bots, me, marks, 
 export function drawVote(hud, own, choices, counts, seconds) {
   return draw(hud, 11, [own, counts ? 1 : 0, ...choices, ...(counts || [0, 0, 0, 0]), Math.max(0, Math.min(999, Math.ceil(seconds)))].map(BigInt));
 }
+// r246: the match series: its tally (engine/world.js seriesOf), the player's own seat (99 none), the round is won
+export function drawSeries(hud, tally, mode, bots, me, won) {
+  return draw(hud, 12, [tally, mode === 1 ? 1n : 0n, mask(bots), BigInt(me), won ? 1n : 0n]);
+}
 // The replay's timeline: the bar at `played` of `total` seconds and a mark at each of `starts`
 // (seconds). The module takes 171 marks a run: more go in further runs, in order.
 export function drawTimeline(hud, played, total, starts) {

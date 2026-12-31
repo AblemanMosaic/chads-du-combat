@@ -134,6 +134,7 @@ export class MatchEngine {
     if (load[0] !== 1) throw new Error("world record refused");
     status(this.must(one(60, cfg.map, cfg.enemies, cfg.mode)), "open");
     if (cfg.round > 1) status(this.must(one(86, cfg.round)), "round");      // r243: a voted map goes on from the last one's rounds
+    if (cfg.series) status(this.must(one(87, BigInt(cfg.series))), "series");         // r246: and with its series' tally (a decimal text)
     const w = this.words.reset();
     for (const x of botsOpenWords(cfg.seed, cfg.skill)) w.w(x);
     status(this.must(w.view8().slice()), "bots_open");
@@ -174,7 +175,8 @@ export class MatchEngine {
     const r = this.match.runLength(this._put(one(84)));
     // r235: 61 words: then Domination's point C and the five pickups (5 words each, as a flag's)
     // and the twenty seats' power words
-    if (r.halt || r.length !== 488) throw new Error("match options not read");
+    // r246: and the match series' tally, 62 words
+    if (r.halt || r.length !== 496) throw new Error("match options not read");
     const out = this.match.outputView(r.length), v = new DataView(out.buffer, out.byteOffset, out.length);
     const rules = [Number(v.getBigUint64(0, true))];
     for (let flag = 0; flag < 8; ++flag) {
@@ -183,6 +185,7 @@ export class MatchEngine {
                  v.getFloat64(at + 16, true), v.getFloat64(at + 24, true), v.getFloat64(at + 32, true));
     }
     for (let seat = 0; seat < 20; ++seat) rules.push(Number(v.getBigUint64(328 + 8 * seat, true)));
+    rules.push(v.getUint32(488, true), v.getUint32(492, true));
     this.rules = rules;
   }
   // r239: a seat holding the Shard Cannon or the Gel Launcher (weapon 5 or 6 in the frame's gun

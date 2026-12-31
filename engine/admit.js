@@ -24,5 +24,13 @@ export function readEnvelope(kind, bytes, now, late = 0) {
   const [status, watch, ends, connection, signed] = ask([1, kind, Math.floor(now), late], bytes);
   return { status, watch: watch === 1, ends, connection, signed };
 }
+// r246: a name someone gives a key, as it is kept ("" when nothing of it is left)
+export function cleanName(text) {
+  const bytes = new TextEncoder().encode(String(text).slice(0, 100));      // at most 400 bytes with whole characters
+  body.data.setBigUint64(0, 3n, true); body.bytes.set(bytes, 8);
+  const r = body.runLength(8 + bytes.length);
+  if (r.halt) throw new Error(`admission rules refused (${r.halt})`);
+  return new TextDecoder().decode(body.bytes.slice(body.outputBase + 8, body.outputBase + r.length));
+}
 // 0: yes; else why not (the module's header lists the reasons)
 export const admit = (step, facts) => ask([2, step, ...FACTS.map((k) => (facts[k] ? 1 : 0))])[0];
