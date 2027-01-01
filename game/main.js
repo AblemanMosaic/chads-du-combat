@@ -393,7 +393,7 @@ function onSnapshot(m) {
   if (sound.cues && !m.seeked && !m.started) {
     const p = 64 + 128 * slot;
     const ear = [w.getFloat64(p + 48, true), w.getFloat64(p + 88, true) + 1.86, w.getFloat64(p + 56, true)];
-    const list = sound.cues.observe(wire, ear, S.settings.sound_indicator ? 15 : 7);      // r241: 8 the sound indicator
+    const list = sound.cues.observe(wire, ear, S.settings.sound_indicator ? 31 : 23);      // r241: 8 the sound indicator
     const hill = (w.getUint32(10228, true) & 64) ? 4 : 0;   // r234: King of the Hill's calls are 4 and 6
     for (let at = 0; at + 8 <= list.length; at += 8)
       if (list[at] === 1 && list[at + 1] >= 9 && list[at + 1] <= 12) {
@@ -407,9 +407,9 @@ function onSnapshot(m) {
       } else if (list[at] === 2 && list[at + 1] === 12) { S.hitAt = now; S.hitKind = list[at + 4] ? 1 : 0; }   // r240: a hit, a kill
       else if (list[at] === 2 && list[at + 1] === 13) {                // r240: harm, and where from
         if (list[at + 4] < 16) { S.hurt.push([list[at + 4], now]); if (S.hurt.length > 4) S.hurt.shift(); }
-      } else if (list[at] === 1 && list[at + 7] >= 1 && list[at + 7] <= 16 && (list[at + 1] <= 7)) {
+      } else if (list[at] !== 2 && list[at + 7] >= 1 && list[at + 7] <= 16 && (list[at + 1] <= 7)) {
         // r241: the sound indicator: a shot, a blast, a jetpack or a vehicle, and where from
-        const kind = list[at + 2] ? 1 : list[at + 1] >= 6 ? 2 : 0;
+        const kind = list[at] === 1 && list[at + 2] & 1 ? 1 : list[at + 1] >= 6 ? 2 : 0;      // r252: byte 2 carries the layer too
         S.sounds.push([list[at + 7] - 1, kind, now]); if (S.sounds.length > 8) S.sounds.shift();
       }
     if (sound.ctx) sound.run(list);
