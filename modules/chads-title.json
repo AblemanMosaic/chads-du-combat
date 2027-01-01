@@ -8,11 +8,11 @@
  "functions": 89,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "93675cdebf24aa54d65379cd8015063d7645fc142a01220a59b05bf8f43988d5",
- "js_bytes": 47441,
+ "js_sha256": "663173384f16169eb281b396519e173fac9b6471546043290ed287da76bad46c",
+ "js_bytes": 47402,
  "name": "chads-title",
- "wasm_sha256": "93675cdebf24aa54d65379cd8015063d7645fc142a01220a59b05bf8f43988d5",
- "hlir_sha256": "2c5663dacbc01c5250b1ce49fb5142400d1fb98e1261b2650accfc4571fa9e95",
+ "wasm_sha256": "663173384f16169eb281b396519e173fac9b6471546043290ed287da76bad46c",
+ "hlir_sha256": "a0cf6e2252cda436b3a6c8ab81edb30002b9774832d133ce820f3542f2800038",
  "effects": "platform",
  "equal_to_r004_js_target": true
 }
