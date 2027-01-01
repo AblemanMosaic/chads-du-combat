@@ -22,7 +22,7 @@ import { WIRE_BYTES } from "../engine/world.js";
 const RATE = 22050, DRY = 8, VARIANTS = 4, BANDS = 6;
 const FLAG_CAPTURED = 12;   // r233: kinds 9..12 are capture the flag's calls (band byte: the flag's team)
 const RINGING = 13;        // r237: the ringing after a blast close by (band byte 0 or 1)
-const LOOP = 5;             // r252: the jetpack loop, the last layer
+const LOOP = 5, ORB = 6;    // r252: the jetpack loop; r254: the energy orb (kind 5, take + 4 * leaving, popping, bursting), the last layer
 const LAST_KIND = 18;      // r240: 14 a hit, 15 a kill confirmed (the hit feedback); r250: 16 a katana's swing, 17 its rush, 18 a shot its shield stopped
 const shipped = await loadModule("chads-synth");
 const synth = new MosaicInstance(shipped.module, shipped.meta);
@@ -108,7 +108,7 @@ export class Sound {
       // r252: byte 2 the blast flag + 2 * the layer (op 3: the seat whose jetpack loop goes on), byte 6 the muffle flag + 2 * the level
       const kind = list[at + 1], exploding = op === 3 ? 0 : list[at + 2] & 1, layer = op === 3 ? LOOP : list[at + 2] >> 1, variant = list[at + 3], band = list[at + 4], muffled = list[at + 6] & 1;
       const level = Math.min(list[at + 6] >> 1, 64) || 64;
-      if (kind > LAST_KIND || layer > LOOP || variant >= (layer === 1 ? VARIANTS * 8 : VARIANTS) || band >= BANDS) continue;
+      if (kind > LAST_KIND || layer > ORB || variant >= (layer === 1 ? VARIANTS * 8 : layer === ORB ? VARIANTS * 3 : VARIANTS) || band >= BANDS) continue;
       const wave = this.wave(kind, layer, variant, band, exploding, muffled);
       const side = list[at + 5] >= 1 && list[at + 5] <= 17 ? list[at + 5] - 1 : 8;
       if (op === 3) {                                                  // the wave goes along only when it changed

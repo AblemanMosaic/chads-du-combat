@@ -4,13 +4,13 @@
  "outputBase": 200704,
  "arenaBase": 331776,
  "fuel": "150000000",
- "memoryBytes": 13949304,
- "functions": 479,
+ "memoryBytes": 14475024,
+ "functions": 499,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "50011689588ac6704033bf48e6c649e2192aa45ffc5f8e43c8a90643bc8cfcfc",
- "js_bytes": 461431,
+ "js_sha256": "933c328239cdf739b057180c11bf18540650e835ab872c1c628744488ecc83ea",
+ "js_bytes": 483900,
  "name": "world-match-web",
- "wasm_sha256": "50011689588ac6704033bf48e6c649e2192aa45ffc5f8e43c8a90643bc8cfcfc",
- "hlir_sha256": "e4e06e0c14737b3073e70f3c3f1cf4f691f062f082f720a3e95f730295db64ce"
+ "wasm_sha256": "933c328239cdf739b057180c11bf18540650e835ab872c1c628744488ecc83ea",
+ "hlir_sha256": "5811ca3f342e1b2f5255ebc90b9666182750cb053398e76bc82fd8fb8ac7fc57"
 }
