@@ -8,9 +8,9 @@
  "functions": 38,
  "nan": "x64",
  "target": "mosaic.sh2.wasm.f64.r009.candidate",
- "js_sha256": "e2befc2f0be0fada469490c14680e1868e00b30812d11b237e103a4ec64d4fc7",
- "js_bytes": 37418,
+ "js_sha256": "431492b90ad42635a45cb497d72b31ead2b65cbe369f90cd5b9e72cf26c568e4",
+ "js_bytes": 37497,
  "name": "chads-sound-cues",
- "wasm_sha256": "e2befc2f0be0fada469490c14680e1868e00b30812d11b237e103a4ec64d4fc7",
- "hlir_sha256": "7a600c13eff5fc744e7d47b78c7ecdadd996c7b1f57a0b4b2468052ff87d5a7c"
+ "wasm_sha256": "431492b90ad42635a45cb497d72b31ead2b65cbe369f90cd5b9e72cf26c568e4",
+ "hlir_sha256": "233bcfa01e7045d390c51d11c0a5da71abb804afddfc032ffb97e28f0f19c4ba"
 }

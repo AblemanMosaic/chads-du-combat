@@ -1,8 +1,8 @@
 {
  "schema": "chads.web-game.build.v1",
  "build": {
-  "id": "b7f75c8a",
-  "label": "r255"
+  "id": "63103c72",
+  "label": "r256"
  },
  "license": "All rights reserved (LICENSE.txt)",
  "local_only": true,
@@ -60,9 +60,9 @@
    "memory_bytes": 8
   },
   "chads-sound-cues": {
-   "hlir_sha256": "7a600c13eff5fc744e7d47b78c7ecdadd996c7b1f57a0b4b2468052ff87d5a7c",
-   "wasm_bytes": 37418,
-   "wasm_sha256": "e2befc2f0be0fada469490c14680e1868e00b30812d11b237e103a4ec64d4fc7",
+   "hlir_sha256": "233bcfa01e7045d390c51d11c0a5da71abb804afddfc032ffb97e28f0f19c4ba",
+   "wasm_bytes": 37497,
+   "wasm_sha256": "431492b90ad42635a45cb497d72b31ead2b65cbe369f90cd5b9e72cf26c568e4",
    "r003_equals_js_target": true,
    "fuel": "400000",
    "memory_bytes": 13288
@@ -281,7 +281,7 @@
   "native_jpeg_bytes_mean": 45715,
   "web_jpeg_bytes_mean": 24573
  },
- "total_bytes": 52240146,
+ "total_bytes": 52240225,
  "files": [
   {
    "file": "assets/ableman-mosaic-sun-320.png",
@@ -951,12 +951,12 @@
   {
    "file": "modules/chads-sound-cues.json",
    "bytes": 508,
-   "sha256": "01c3a53f16e587d9febecb0c34e6d5da2cf6f0312a15aad7ea3421ef484d6c9d"
+   "sha256": "2d123db19af1fe7d9ec5a5f8de29bcabc38aa0f9166f0a41ea7ee27ee45e0643"
   },
   {
    "file": "modules/chads-sound-cues.wasm",
-   "bytes": 37418,
-   "sha256": "e2befc2f0be0fada469490c14680e1868e00b30812d11b237e103a4ec64d4fc7"
+   "bytes": 37497,
+   "sha256": "431492b90ad42635a45cb497d72b31ead2b65cbe369f90cd5b9e72cf26c568e4"
   },
   {
    "file": "modules/chads-stats.json",
