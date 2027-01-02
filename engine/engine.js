@@ -272,6 +272,12 @@ export class MatchEngine {
     const o = this.must(b), w = new DataView(o.buffer, o.byteOffset, o.length);
     return { seats: Number(w.getBigUint64(0, true)), nearest: Number(w.getBigUint64(8, true)) };
   }
+  // r255: what the bot in a seat knows (world-match command 92): n, its plan, n marks
+  mind(seat) {
+    const b = new Uint8Array(16), v = new DataView(b.buffer);
+    v.setBigUint64(0, 92n, true); v.setBigUint64(8, BigInt(seat), true);
+    return new BigUint64Array(this.must(b).slice().buffer);
+  }
   // State for replay checkpoints: the module's memory and the host's own fields.
   checkpoint() {
     return { range: this.range && this.range.checkpoint(), memory: this.match.memoryCopy(), bots: this.bots, local: this.local, request: this.request, tick: this.tick,

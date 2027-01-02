@@ -12,11 +12,11 @@ export const keyStats = { runs: 0 };
 // The module's names for the keys it has rules about (KeyboardEvent.code); any other key is 0.
 export const KEY = { ArrowLeft: 1, ArrowRight: 2, KeyA: 3, KeyD: 4, Space: 5, ArrowUp: 6, ArrowDown: 7, KeyW: 8, KeyS: 9,
                      KeyR: 10, KeyH: 11, Comma: 12, Period: 13, PageUp: 14, PageDown: 15, Tab: 16, KeyE: 17, Backquote: 18, KeyM: 19,
-                     KeyV: 20 };   // r234: V gives the watch camera back to the director (C is the page's camera distance)
+                     KeyV: 20, KeyB: 21 };   // r234: V gives the watch camera back to the director (C is the page's camera distance)
 // The module's flags.
 export const MENU = 1, REPLAY = 2, KILLCAM = 4, WATCHING = 8, STATS = 16, PAUSED = 32, FIRST = 64, ENDED = 128, REQUESTED = 256, TAKE = 512;
 // What a key does (answer.act) and what the left button does (press().what).
-export const ACT = { none: 0, watch: 1, pause: 2, speed: 3, restart: 4, highlight: 5, jump: 6, skip: 7, stats: 8, take: 9, mouse: 10, talk: 11, director: 12 };
+export const ACT = { none: 0, watch: 1, pause: 2, speed: 3, restart: 4, highlight: 5, jump: 6, skip: 7, stats: 8, take: 9, mouse: 10, talk: 11, director: 12, mind: 13 };
 export const PRESS = { host: 0, nothing: 1, timeline: 2, skip: 3 };
 
 // words: [index, value] with a number written as u64, {f: number} as f64.

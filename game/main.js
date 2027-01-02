@@ -22,7 +22,7 @@ import { controlBytes } from "../engine/engine.js";
 import { worldRecords, hudMap, wireSnapshot, seriesOf, MAP_KEYS, MAP_TITLES, WIRE_BYTES, PLAYERS } from "../engine/world.js";
 import { ReplayScan, snapOf, lround } from "./stats.js";
 import * as voting from "../engine/vote.js";      // r243
-import { drawLinks, drawRange, drawSeries, drawVote, drawFeedback, ownAccuracy, drawEnd, drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner as drawWatchingWords, drawNoHighlights, drawFlagCall, drawPanel, drawTimeline, seatName } from "./words.js";
+import { drawLinks, drawMind, drawRange, drawSeries, drawVote, drawFeedback, ownAccuracy, drawEnd, drawGoalText, drawHighlightBanner, drawReplayBanner, drawWatchingBanner as drawWatchingWords, drawNoHighlights, drawFlagCall, drawPanel, drawTimeline, seatName } from "./words.js";
 import { KillCam, statsRows } from "./killcam.js";
 import * as keys from "./keys.js";
 import * as director from "./director.js";   // r234: the watch camera's director
@@ -54,6 +54,7 @@ const TIMELINE = { left: 330, right: 870, top: 94, low: 102 };
 const S = {
   phase: "title", mode: "battle", cfg: null, map: -1, replayId: null, replayTicks: 0,
   prior: null, current: null, changedAt: 0, hasPrior: false,
+  mindOn: false, mindSeat: -1, mind: null,      // r255
   watchSeat: -1, watchStep: 0, takePending: false, seatRequest: -1, seatRequestAt: 0, ownSlot: 0,
   // r234: the director has the watch camera (← → hand it to the player, V back), when it last cut and ran, its memory
   director: true, directorCutAt: 0, directorRanAt: -1, directorMemory: null,
@@ -309,6 +310,7 @@ function onSnapshot(m) {
   S.current = wire;
   S.hasPrior = !!S.prior && !m.started && !m.seeked;
   S.changedAt = now;
+  S.mind = m.mind ? { seat: m.mindSeat, words: m.mind } : null;      // r255
   S.tick = m.tick; S.hash = m.hash; S.stream = m.stream;
   if (m.tick % 300 === 0 && live) S.hashes.push([m.tick, m.hash]);
   if (!live) { S.verifiedChecks = m.replayChecked; if (m.replayDiverged) S.verified = false; }
@@ -747,6 +749,8 @@ function overlay(wire, live) {
                                          + (auto === 1 ? say(P.auto_camera) : auto === 2 ? say(P.v_for_auto_camera) : ""));
     else drawWatchingBanner(hud, seat, mode, chosen.a === 1, auto);
   } else if (!S.paused && performance.now() / 1000 < S.flagCallUntil) drawFlagCall(hud, S.flagCall[0], S.flagCall[1]);
+  if (live && S.watching && !S.elimOut && !S.paused && !killcam.active && !killcam.statsOpen && !touch.used) mindView(dv.getUint32(4, true));      // r255
+  else askMind(-1);
   const lost = S.paused ? "" : hostSilence();      // r247: a joined player whose host is silent
   if (lost) drawGoalText(hud, lost);
   // r240: the hit marker, the damage marks and the status feed (chads-match-text op 10)
@@ -817,6 +821,20 @@ function wrapText(text, x, y, right, low, rgb) {
   lines.forEach((l, i) => { if (y + (i + 1) * step <= low + 2) hud.text(l, x, y + i * step, right, y + (i + 1) * step, rgb, 1, 0); });
 }
 // r201/r203: the match's numbers (Tab).
+// r255: what the watched bot knows (B while watching).  The match's thread answers with each
+// snapshot; only the game that runs the match can, so a joined player is told so.
+function askMind(seat) {
+  if (seat === S.mindSeat) return;
+  S.mindSeat = seat;
+  if (worker) worker.postMessage({ type: "mind", seat });
+}
+const MIND_HINT = BigUint64Array.of(0n, 98n), MIND_NONE = BigUint64Array.of(0n, 99n);
+function mindView(seat) {
+  const own = S.mode !== "client" && !watcherPage();
+  askMind(own && S.mindOn ? seat : -1);
+  const mind = !S.mindOn ? MIND_HINT : !own ? MIND_NONE : S.mind && S.mind.seat === seat ? S.mind.words : null;
+  if (mind) drawMind(hud, S.mapHud.half, mind);
+}
 function statsPanel() {
   const t = S.tick / 30;
   const { numbers, last } = killcam.numbers(scan.tracker, t);
@@ -1862,6 +1880,7 @@ window.addEventListener("keydown", (e) => {
   if (k.route === 1) { menu.key(code, e.key, first); return; }
   if (k.act === keys.ACT.watch) { S.watchStep = k.watchStep; S.director = false; }
   else if (k.act === keys.ACT.director) { S.director = true; S.directorCutAt = -100; }
+  else if (k.act === keys.ACT.mind) S.mindOn = !S.mindOn;      // r255
   else if (k.act === keys.ACT.pause) { S.replayPaused = k.paused; replayControl({ paused: S.replayPaused }); }
   else if (k.act === keys.ACT.speed) { S.speedStep = k.speedStep; S.speed = k.speed; replayControl({ speed: S.speed }); }
   else if (k.act === keys.ACT.restart) { S.replayPaused = k.paused; seekTo(0); replayControl({ paused: false }); }

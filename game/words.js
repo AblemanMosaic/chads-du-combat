@@ -180,6 +180,10 @@ export const drawTalk = (hud, list, teams, bots, own, said, marks) =>
 // r248: everyone's connection: rows of {seat, delay (ms, -1 not known), late (%)}; line: only one's own, when it is bad
 export const drawLinks = (hud, line, teams, bots, own, rows) =>
   draw(hud, 15, [line ? 1 : 0, teams ? 1 : 0, bots >>> 0, own, rows.length, 0, ...rows.flatMap((r) => [r.seat, r.delay < 0 ? 10000 : r.delay, r.late])].map((x) => BigInt(x)));
+// r255: what the watched bot knows (engine.mind's words: n, plan, n marks) on the minimap; plan 98: only
+// how to open it, 99: nothing to show here
+export const drawMind = (hud, half, mind) =>
+  draw(hud, 16, [new BigUint64Array(new Float64Array([half]).buffer)[0], mind[1], mind[0], 0n, 0n, 0n, ...mind.subarray(2, 2 + Number(mind[0]))]);
 // r247: the practice range: {state, down, accuracy, left, bestDown, bestAccuracy, fresh}, the weapon held
 export const drawRange = (hud, r, weapon) =>
   draw(hud, 14, [r.state, r.down, r.accuracy, r.left, r.bestDown, r.bestAccuracy, weapon, r.fresh ? 1 : 0].map((x) => BigInt(x)));

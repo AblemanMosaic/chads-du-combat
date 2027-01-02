@@ -33,6 +33,7 @@ let replay = null;                        // {events, ticks, index, held, checkp
 let clock = 0, last = 0, timer = 0, paused = false;
 const TICK = 1 / 30;
 
+let mindSeat = -1;                        // r255: the watched bot whose knowledge the page shows
 const post = (m, t) => postMessage(m, t || []);
 
 function sameBytes(a, b) {
@@ -43,9 +44,10 @@ function sameBytes(a, b) {
 
 function snapshotMessage(extra = {}) {
   const frame = engine.frame.slice().buffer, smoke = engine.smoke.slice(0, 20 * engine.smokeCount).buffer;
+  const mind = mindSeat >= 0 && mode === "live" ? engine.mind(mindSeat) : null;      // r255
   const peers = engine.peers ? [...engine.peers].map(([id, p]) => [id, p.seat]) : null;
   return [{ type: "snapshot", tick: engine.tick, frame, smoke, smokeCount: engine.smokeCount, bots: engine.botMask,
-            seats: engine.bots, alive: engine.alive, local: engine.local, watching: engine.watching(), peers, range: engine.range ? engine.range.now : null, rules: engine.rules,
+            seats: engine.bots, alive: engine.alive, local: engine.local, watching: engine.watching(), peers, mind, mindSeat, range: engine.range ? engine.range.now : null, rules: engine.rules,
             hash: engine.hash.toString(16).padStart(16, "0"), stream: engine.stream.hex(),
             replayChecked: replay ? replay.checked : 0, replayDiverged: replay ? replay.diverged : 0, ...extra }, [frame, smoke]];
 }
@@ -374,7 +376,8 @@ onmessage = async (e) => {
       post({ type: "ready" });
     } else if (m.type === "map") {           // r244: a map from a file in place of a shipped one, or that one back
       records[m.map] = new Uint8Array(m.record); tilesFor.delete(m.map);
-    } else if (m.type === "tiles") {
+    } else if (m.type === "mind") mindSeat = m.seat;      // r255
+    else if (m.type === "tiles") {
       const r = await loadTiles(m.map, m.how, m.file);
       post({ type: "tiles-ready", map: m.map, ...r, bytes: tilesFor.get(m.map).cells.length });
       if (r.source === "built") {
